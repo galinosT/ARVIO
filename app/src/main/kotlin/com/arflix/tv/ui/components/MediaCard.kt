@@ -109,6 +109,8 @@ fun MediaCard(
     artworkHeight: Dp? = null,
     /** The artwork fills the height the parent gives the card (a parent that animates the size). */
     fillArtworkHeight: Boolean = false,
+    /** GMC: a fixed width/height ratio (near-square platform tiles), over the landscape/poster one. */
+    aspectRatioOverride: Float? = null,
 ) {
     // If this is a placeholder card, show skeleton only
     if (item.isPlaceholder) {
@@ -126,7 +128,7 @@ fun MediaCard(
     val visualFocused = isFocusedOverride || isFocused
     val isMobile = LocalDeviceType.current.isTouchDevice()
 
-    val aspectRatio = if (isLandscape) 16f / 9f else 2f / 3f
+    val aspectRatio = aspectRatioOverride ?: if (isLandscape) 16f / 9f else 2f / 3f
     // Landscape cards should prefer wide artwork/backdrops.
     // Poster art is portrait and looks cropped in 16:9 cards, so only use it as fallback.
     // Guard empty/blank URLs — TMDB items with no posterPath AND no backdropPath

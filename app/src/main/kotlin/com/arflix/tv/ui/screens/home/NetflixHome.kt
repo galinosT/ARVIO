@@ -75,6 +75,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shadow
@@ -598,15 +599,21 @@ private fun NetflixBillboard(
         animationSpec = tween(160),
         label = "netflix-billboard-border"
     )
-    Box(modifier = modifier.padding(horizontal = horizontalPadding).testTag("netflix_billboard")) {
+    // GMC look: the hero runs edge to edge, with no frame.
+    val bleed = GmcLook.LiftRows
+    Box(modifier = modifier.padding(horizontal = if (bleed) 0.dp else horizontalPadding).testTag("netflix_billboard")) {
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .border(2.dp, Color.White.copy(alpha = borderAlpha), shape)
-                // The border stays outside the media, which must not be covered.
-                .padding(3.dp)
-                .clip(RoundedCornerShape(GmcLook.BillboardRadius - 3.dp))
-                .background(Color.Black),
+                .then(
+                    if (bleed) Modifier
+                    else Modifier
+                        .border(2.dp, Color.White.copy(alpha = borderAlpha), shape)
+                        // The border stays outside the media, which must not be covered.
+                        .padding(3.dp)
+                        .clip(RoundedCornerShape(GmcLook.BillboardRadius - 3.dp))
+                )
+                .background(if (bleed) Color.Transparent else Color.Black),
             contentAlignment = Alignment.Center
         ) {
             // The trailer and artwork fill the width at 16:9; the billboard crops them.
@@ -677,7 +684,7 @@ private fun NetflixBillboard(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
                         .fillMaxWidth(0.58f)
-                        .padding(start = 36.dp, bottom = 30.dp)
+                        .padding(start = if (bleed) horizontalPadding + 4.dp else 36.dp, bottom = 30.dp)
                 )
             }
         }
@@ -970,6 +977,8 @@ private fun NetflixContentRow(
         }
     }
     val latestOnItemClick by rememberUpdatedState(onItemClick)
+    val gmcFull = rememberGmcFullEffects()
+    val gmcCardShape = RoundedCornerShape(16.dp)
 
     val bottomPadding = animateDpAsState(if (expanded) 20.dp else 10.dp,
         if (collapseOffScreen) snap<Dp>() else tween<Dp>(NETFLIX_RAIL_MORPH_MS), label = "netflixRowSpacing")
@@ -999,8 +1008,11 @@ private fun NetflixContentRow(
             state = rowState,
             modifier = Modifier.testTag("home_rail_${category.id}"),
             userScrollEnabled = false,
-            contentPadding = PaddingValues(start = startPadding, end = bigCardWidth),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = if (GmcLook.LiftRows) {
+                // Room for the lifted card and its shadow.
+                PaddingValues(start = startPadding, end = bigCardWidth, top = 10.dp, bottom = 14.dp)
+            } else PaddingValues(start = startPadding, end = bigCardWidth),
+            horizontalArrangement = Arrangement.spacedBy(if (GmcLook.LiftRows) 20.dp else 12.dp),
             verticalAlignment = Alignment.Top
         ) {
             itemsIndexed(
@@ -1014,10 +1026,19 @@ private fun NetflixContentRow(
                     LaunchedEffect(items.size) { onLoadMore() }
                 }
                 val onClick = remember(item) { { latestOnItemClick(item) } }
-                val featured = expanded && index == expandedIndex && !item.isPlaceholder
-                val landscape = featured || (!expanded && !restingPoster)
-                val cardWidth = if (featured) bigCardWidth else if (expanded) focusedPosterWidth else restingWidth
-                val cardHeight = if (expanded) bigCardHeight else cardWidth / (if (landscape) (16f / 9f) else (2f / 3f))
+                // GMC look: cards keep their size; the focused one lifts in place (channels still
+                // open their live preview card).
+                val gmcLift = GmcLook.LiftRows && !item.isIptvChannel()
+                val featured = expanded && index == expandedIndex && !item.isPlaceholder && !gmcLift
+                val landscape = if (gmcLift) !restingPoster else featured || (!expanded && !restingPoster)
+                val cardWidth = if (featured) bigCardWidth else if (expanded && !gmcLift) focusedPosterWidth else restingWidth
+                val cardHeight = if (expanded && !gmcLift) bigCardHeight else cardWidth / (if (landscape) (16f / 9f) else (2f / 3f))
+                val gmcFocused = gmcLift && isCurrentRow && index == focusedItemIndex && !item.isPlaceholder
+                val gmcScale = animateFloatAsState(
+                    if (gmcFocused) GmcLook.FocusScale else 1f,
+                    if (GmcHomeMotion.skipAnimation) snap<Float>() else tween<Float>(180, easing = GmcHomeMotion.easing),
+                    label = "gmcCardLift"
+                )
                 val animatedWidth = animateDpAsState(cardWidth, sizeSpec, label = "netflixCardWidth")
                 val animatedHeight = animateDpAsState(cardHeight, sizeSpec, label = "netflixCardHeight")
                 // One picture per title, as Netflix does: a portrait card shows the middle of
@@ -1026,7 +1047,17 @@ private fun NetflixContentRow(
                 // Decode once for the target geometry, never once per animation frame.
                 val artwork = if (item.isPlaceholder) null else rememberNetflixArtwork(
                     item, landscape || sharedArt, cardWidth, cardHeight, isContinueWatching)
-                Box(Modifier.testTag("netflix_morph_${item.mediaType}_${item.id}")) {
+                Box(
+                    Modifier
+                        .zIndex(if (gmcFocused) 1f else 0f)
+                        .graphicsLayer {
+                            scaleX = gmcScale.value
+                            scaleY = gmcScale.value
+                        }
+                        .then(if (gmcFocused && gmcFull) Modifier.shadow(22.dp, gmcCardShape, clip = false) else Modifier)
+                        .then(if (gmcFocused) Modifier.border(2.dp, Color.White.copy(alpha = 0.92f), gmcCardShape) else Modifier)
+                        .testTag("netflix_morph_${item.mediaType}_${item.id}")
+                ) {
                     // The morph size is applied at layout time: the cards get their target
                     // size and are only re-measured each frame, not recomposed.
                     Box(Modifier.netflixMorphSize(animatedWidth, animatedHeight), propagateMinConstraints = true) {
@@ -1045,7 +1076,7 @@ private fun NetflixContentRow(
                                 artworkPainter = artwork
                             )
                             // The artwork fills whatever height the morph gives the card.
-                            expanded -> MediaCard(
+                            expanded && !gmcLift -> MediaCard(
                                 item = item,
                                 width = cardWidth,
                                 isLandscape = false,

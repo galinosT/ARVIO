@@ -4181,8 +4181,13 @@ internal fun ContentRow(
     // poster card width so the 1.05x focus zoom has more breathing room inside the
     // existing row spacing. ~5% smaller than before.
     val effectivePosterMode = category.isPortrait(usePosterCards)
-    val cardAspectRatio = if (effectivePosterMode) 2f / 3f else 16f / 9f
-    val itemWidth = if (effectivePosterMode) HOME_TV_POSTER_CARD_WIDTH_DP.dp else HOME_TV_LANDSCAPE_CARD_WIDTH_DP.dp
+    // GMC look: streaming-service tiles are near-square, like app icons, not wide strips.
+    val gmcServiceRow = isCollectionRow && category.items.isNotEmpty() &&
+        category.items.all { it.status?.startsWith("collection:collection_service_") == true }
+    val gmcServiceAspect = 1.25f
+    val cardAspectRatio = if (gmcServiceRow) gmcServiceAspect else if (effectivePosterMode) 2f / 3f else 16f / 9f
+    val itemWidth = if (gmcServiceRow) 150.dp
+        else if (effectivePosterMode) HOME_TV_POSTER_CARD_WIDTH_DP.dp else HOME_TV_LANDSCAPE_CARD_WIDTH_DP.dp
     val itemSpacing = 14.dp
     val itemsToRender = remember(category.items) {
         if (category.items.isEmpty()) {
@@ -4516,6 +4521,7 @@ internal fun ContentRow(
                             enableSystemFocus = false,
                             onFocused = onCardFocused,
                             onClick = onCardClick,
+                            aspectRatioOverride = if (gmcServiceRow) gmcServiceAspect else null,
                         )
                     }
                 }

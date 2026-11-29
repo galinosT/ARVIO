@@ -74,6 +74,10 @@ object GmcLook {
         return "Αυτόματα (" + (if (isFull(context)) Effects.FULL.label else Effects.LITE.label) + ")"
     }
 
+    /** Home rows keep their card sizes and lift the focused card (the mockup), not the Netflix morph. */
+    const val LiftRows = true
+    const val FocusScale = 1.1f
+
     val CardRadius = 20.dp
     val BillboardRadius = 26.dp
     val GlassFill = Color.White.copy(alpha = 0.10f)
