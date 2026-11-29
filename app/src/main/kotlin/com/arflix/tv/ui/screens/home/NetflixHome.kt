@@ -151,6 +151,9 @@ import androidx.compose.ui.layout.LayoutCoordinates
 
 // GMC: ARVIO's pace, or shorter with the snappy-Home switch on.
 private val NETFLIX_RAIL_MORPH_MS: Int get() = GmcHomeMotion.morphMs
+/** GMC: the longest Home move (rows go up/down a little slower than cards morph); the
+ * deferred collapse and render-cache work waits for it, so it never lands inside a move. */
+private val NETFLIX_MOVE_MS: Int get() = maxOf(GmcHomeMotion.morphMs, GmcHomeMotion.verticalMs)
 /** One curve for every part of a row move (scroll, card size, spacing, description), so they land together. */
 private val NetflixMotionEasing: androidx.compose.animation.core.Easing get() = GmcHomeMotion.easing
 /** One step of a held Left/Right: the key repeat and the rail glide share this pace. */
@@ -1064,7 +1067,7 @@ private fun NetflixContentRow(
     var holdExpanded by remember(isCurrentRow) { mutableStateOf(collapseOffScreen) }
     LaunchedEffect(collapseOffScreen) {
         if (collapseOffScreen) {
-            delay((NETFLIX_RAIL_MORPH_MS + NETFLIX_COLLAPSE_SETTLE_MS).toLong())
+            delay((NETFLIX_MOVE_MS + NETFLIX_COLLAPSE_SETTLE_MS).toLong())
             holdExpanded = false
         }
     }
@@ -1075,7 +1078,7 @@ private fun NetflixContentRow(
     var cacheSettled by remember(isCurrentRow) { mutableStateOf(!settlingForCache) }
     LaunchedEffect(settlingForCache) {
         if (settlingForCache) {
-            delay(NETFLIX_RAIL_MORPH_MS.toLong())
+            delay(NETFLIX_MOVE_MS.toLong())
             cacheSettled = true
         }
     }
@@ -1089,7 +1092,7 @@ private fun NetflixContentRow(
                 if (!moving) {
                     // Avoid texture creation between successive D-pad moves. Readiness is
                     // consumed by the graphics layer, not by the row's composition/layout.
-                    delay((NETFLIX_RAIL_MORPH_MS + NETFLIX_COLLAPSE_SETTLE_MS).toLong())
+                    delay((NETFLIX_MOVE_MS + NETFLIX_COLLAPSE_SETTLE_MS).toLong())
                     renderCacheReady.value = true
                 }
             }

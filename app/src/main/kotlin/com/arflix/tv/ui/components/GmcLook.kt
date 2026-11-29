@@ -113,6 +113,9 @@ object GmcLook {
      */
     const val ImageFadeMs = 180
 
+    /** The ambient background follows the focused title only after focus rests this long. */
+    const val AmbientSettleMs = 450L
+
     /** Extra room above and below a Home rail so the lifted card's shadow is not cut off. */
     val RailShadowRoom = 26.dp
 
@@ -244,37 +247,44 @@ fun rememberGmcFullEffects(): Boolean {
 }
 
 /**
- * The whole-screen ambient background: [imageUrl] decoded tiny and stretched (soft on any box),
- * blurred further on Android 12+ with full effects, darkened so the rows stay readable.
+ * The whole-screen ambient background: [imageUrl] decoded tiny (32×18) and stretched, which is
+ * soft by itself, darkened so the rows stay readable.
+ *
+ * Smooth motion (29 Nov): no RenderEffect blur any more — blurring the full screen on every frame
+ * of the crossfade, while the rows were moving, dropped frames on the Dune. And the background
+ * only changes once focus has rested for a moment, so its crossfade never runs during a move.
  */
 @Composable
 fun GmcAmbientBackdrop(imageUrl: String?, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val full = rememberGmcFullEffects()
-    val url = imageUrl?.takeIf { it.isNotBlank() }
+    val requested = imageUrl?.takeIf { it.isNotBlank() }
+    var shown by remember { mutableStateOf(requested) }
+    androidx.compose.runtime.LaunchedEffect(requested) {
+        if (shown != null && requested != shown) kotlinx.coroutines.delay(GmcLook.AmbientSettleMs)
+        shown = requested
+    }
     Box(modifier.fillMaxSize().background(Color(0xFF0E0F12))) {
         val layer: @Composable (String?) -> Unit = { target ->
             if (target != null) {
                 val request = remember(target) {
                     ImageRequest.Builder(context)
                         .data(com.arflix.tv.util.TmdbImageSizing.forSlot(target, 64, 36, com.arflix.tv.util.TmdbImageSizing.Kind.BACKDROP))
-                        .size(64, 36)
+                        .size(32, 18)
                         .build()
                 }
                 AsyncImage(
                     model = request,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .then(if (full && Build.VERSION.SDK_INT >= 31) Modifier.blur(48.dp) else Modifier)
+                    modifier = Modifier.fillMaxSize()
                 )
             }
         }
         if (full) {
-            Crossfade(targetState = url, animationSpec = tween(600), label = "gmcAmbient") { layer(it) }
+            Crossfade(targetState = shown, animationSpec = tween(600), label = "gmcAmbient") { layer(it) }
         } else {
-            layer(url)
+            layer(shown)
         }
         Box(
             Modifier
