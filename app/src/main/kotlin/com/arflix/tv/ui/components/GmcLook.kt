@@ -77,6 +77,9 @@ object GmcLook {
     /** Home rows keep their card sizes and lift the focused card (the mockup), not the Netflix morph. */
     const val LiftRows = true
     const val FocusScale = 1.1f
+    /** Every focused card/button app-wide (ArvioFocusable): white glass rim, sheen, lift. */
+    const val GlassFocus = true
+    const val FocusScaleSmall = 1.08f
 
     val CardRadius = 20.dp
     val BillboardRadius = 26.dp

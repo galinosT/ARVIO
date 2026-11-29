@@ -21,6 +21,8 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
@@ -57,15 +59,19 @@ fun Modifier.arvioFocusable(
     onFocusChanged: (Boolean) -> Unit = {},
 ): Modifier = composed {
     val interactionSource = remember { MutableInteractionSource() }
+    // GMC look: every focused card lifts (scale + shadow) with a white glass rim and a sheen,
+    // instead of the accent-coloured frame.
+    val gmcGlass = com.arflix.tv.ui.components.GmcLook.GlassFocus
+    val gmcFull = com.arflix.tv.ui.components.rememberGmcFullEffects()
     // Allow the user's "Accent Color" setting to override the default
-    val resolvedOutlineColor = LocalAccentColorOverride.current ?: outlineColor
+    val resolvedOutlineColor = if (gmcGlass) Color.White else LocalAccentColorOverride.current ?: outlineColor
     val isPressed by interactionSource.collectIsPressedAsState()
 
     var isFocused by remember { mutableStateOf(false) }
     val visualFocused = isFocusedOverride || (useSystemFocusForVisuals && isFocused)
     val targetScale = when {
         isPressed -> pressedScale
-        visualFocused -> focusedScale
+        visualFocused -> if (gmcGlass) maxOf(focusedScale, com.arflix.tv.ui.components.GmcLook.FocusScaleSmall) else focusedScale
         else -> 1f
     }
 
@@ -140,7 +146,11 @@ fun Modifier.arvioFocusable(
             scaleX = scale
             scaleY = scale
             transformOrigin = focusTransformOrigin
-        }
+        }.then(
+            if (gmcGlass && gmcFull && visualFocused) {
+                Modifier.shadow(18.dp, shape, clip = false, ambientColor = Color.Black, spotColor = Color.Black)
+            } else Modifier
+        )
     } else {
         Modifier
     }
@@ -148,13 +158,24 @@ fun Modifier.arvioFocusable(
     val borderModifier = if (visualFocused || showRestBorder) {
         Modifier.drawWithCache {
             val outline = shape.createOutline(size, layoutDirection, this)
-            val borderWidth = if (highlightAlpha > 0f) outlineWidth.toPx() else 0.5.dp.toPx()
-            val glowStrokeWidth = glowWidth.toPx()
-            val drawGlow = highlightAlpha > 0.3f && glowStrokeWidth > 0.01f && glowAlpha > 0.01f
-            val glowColor = resolvedOutlineColor.copy(alpha = highlightAlpha * glowAlpha)
+            val borderWidth = if (highlightAlpha > 0f) (if (gmcGlass) 1.5.dp.toPx() else outlineWidth.toPx()) else 0.5.dp.toPx()
+            // GMC glass: a soft translucent rim around the crisp line.
+            val glowStrokeWidth = if (gmcGlass) 6.dp.toPx() else glowWidth.toPx()
+            val effectiveGlowAlpha = if (gmcGlass) 0.32f else glowAlpha
+            val drawGlow = highlightAlpha > 0.3f && glowStrokeWidth > 0.01f && effectiveGlowAlpha > 0.01f
+            val glowColor = resolvedOutlineColor.copy(alpha = highlightAlpha * effectiveGlowAlpha)
+            val sheen = Brush.linearGradient(
+                0f to Color.White.copy(alpha = 0.22f),
+                0.4f to Color.Transparent,
+                start = androidx.compose.ui.geometry.Offset.Zero,
+                end = androidx.compose.ui.geometry.Offset(size.width, size.height)
+            )
 
             onDrawWithContent {
                 drawContent()
+                if (gmcGlass && highlightAlpha > 0f && outline is Outline.Rounded) {
+                    drawRoundRect(brush = sheen, cornerRadius = outline.roundRect.topLeftCornerRadius)
+                }
                 val ringAlpha = if (highlightAlpha > 0f) highlightAlpha else restBorderAlpha.value * 0.5f
                 val ringColor = resolvedOutlineColor.copy(alpha = ringAlpha)
                 when (outline) {
