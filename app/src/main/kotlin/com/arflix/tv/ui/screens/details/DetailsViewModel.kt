@@ -1433,6 +1433,13 @@ class DetailsViewModel @Inject constructor(
         }
     }
 
+    /** GMC: the season's episodes are already in memory, so switching to it needs no wait. */
+    fun isSeasonReady(seasonNumber: Int): Boolean = runCatching {
+        val structure = animeSeasonStructure
+        if (structure != null) peekAnimeDisplaySeason(currentMediaId, seasonNumber, structure)?.isNotEmpty() == true
+        else mediaRepository.peekCachedSeasonEpisodes(currentMediaId, seasonNumber)?.isNotEmpty() == true
+    }.getOrDefault(false)
+
     fun loadSeason(seasonNumber: Int) {
         if (currentMediaType != MediaType.TV) return
         // Don't reload if already on this season with loaded episodes and not in loading state
@@ -1575,25 +1582,48 @@ class DetailsViewModel @Inject constructor(
 
     private fun prefetchAdjacentSeasons(mediaId: Int, selectedSeason: Int, totalSeasons: Int) {
         seasonPrefetchJob?.cancel()
-        val seasons = listOf(selectedSeason - 1, selectedSeason + 1)
-            .filter { it in 1..totalSeasons }
+        // GMC smooth motion: the seasons next to this one first (with their episode pictures),
+        // then every other season of the show, so moving along the season tabs rarely waits on
+        // the network. Capped for very long shows.
+        val adjacent = listOf(selectedSeason + 1, selectedSeason - 1).filter { it in 1..totalSeasons }
+        val rest = (1..totalSeasons.coerceAtMost(GMC_SEASON_PREFETCH_MAX))
+            .filter { it != selectedSeason && it !in adjacent }
+            .sortedBy { kotlin.math.abs(it - selectedSeason) }
+        val seasons = adjacent + rest
         if (seasons.isEmpty()) return
 
         val structure = animeSeasonStructure
         seasonPrefetchJob = viewModelScope.launch(Dispatchers.IO) {
             seasons.forEach { season ->
                 try {
-                    if (structure != null) {
+                    val episodes = if (structure != null) {
                         loadAnimeDisplaySeason(mediaId, season, structure)
                     } else {
                         mediaRepository.getSeasonEpisodes(mediaId, season)
                     }
+                    if (season in adjacent) prefetchEpisodeStills(episodes)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
                 }
             }
         }
+    }
+
+    /** Puts the first episode pictures of a season in the disk cache, so its cards fill at once. */
+    private fun prefetchEpisodeStills(episodes: List<Episode>) {
+        val loader = coil.Coil.imageLoader(context)
+        episodes.asSequence()
+            .mapNotNull { it.stillPath?.takeIf { path -> path.isNotBlank() } }
+            .take(GMC_STILL_PREFETCH_COUNT)
+            .forEach { url ->
+                loader.enqueue(
+                    coil.request.ImageRequest.Builder(context)
+                        .data(url)
+                        .memoryCachePolicy(coil.request.CachePolicy.DISABLED)
+                        .build()
+                )
+            }
     }
 
     private suspend fun loadAnimeDisplaySeason(
@@ -3932,3 +3962,7 @@ private object DetailsVMRegexes {
     )
 
 }
+
+/** GMC: how many seasons of a show are loaded ahead, and how many episode pictures per nearby season. */
+private const val GMC_SEASON_PREFETCH_MAX = 30
+private const val GMC_STILL_PREFETCH_COUNT = 8

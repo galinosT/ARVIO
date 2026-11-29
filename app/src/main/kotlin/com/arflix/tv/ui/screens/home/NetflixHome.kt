@@ -434,7 +434,7 @@ internal fun NetflixTvHomeRowsLayer(
                 try {
                     verticalOffset.snapTo(target.offset.toFloat())
                     listState.requestScrollToItem(targetIndex, -verticalOffset.value.roundToInt())
-                    verticalOffset.animateTo(0f, tween(NETFLIX_RAIL_MORPH_MS, easing = NetflixMotionEasing)) {
+                    verticalOffset.animateTo(0f, tween(GmcHomeMotion.verticalMs, easing = NetflixMotionEasing)) {
                         listState.requestScrollToItem(targetIndex, -value.roundToInt())
                     }
                 } finally {
@@ -1544,7 +1544,7 @@ internal fun netflixArtworkRequest(
     val cacheKey = "$url|${widthPx}x$heightPx"
     return ImageRequest.Builder(context).data(url.takeIf(String::isNotBlank))
         .size(widthPx, heightPx).precision(Precision.INEXACT)
-        .memoryCacheKey(cacheKey).placeholderMemoryCacheKey(cacheKey).crossfade(false).build()
+        .memoryCacheKey(cacheKey).placeholderMemoryCacheKey(cacheKey).crossfade(GmcLook.ImageFadeMs).build()
 }
 
 /**

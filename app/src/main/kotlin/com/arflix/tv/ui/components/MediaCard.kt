@@ -205,7 +205,7 @@ fun MediaCard(
             .allowHardware(true)
             .memoryCacheKey(cacheKey)
             .placeholderMemoryCacheKey(cacheKey)
-            .crossfade(if (isMobile && !isChannelLogo) 250 else 0)
+            .crossfade(if (isMobile && !isChannelLogo) 250 else if (isChannelLogo) 0 else GmcLook.ImageFadeMs)
             .build()
     }
     var channelLogoFailed by remember(imageRequest) { mutableStateOf(false) }
@@ -226,7 +226,7 @@ fun MediaCard(
                 .allowHardware(true)
                 .memoryCacheKey(cacheKey)
                 .placeholderMemoryCacheKey(cacheKey)
-                .crossfade(if (isMobile) 200 else 0)
+                .crossfade(if (isMobile) 200 else GmcLook.ImageFadeMs)
                 .build()
         }
     }
@@ -774,7 +774,7 @@ fun PosterCard(
             .allowHardware(true)
             .memoryCacheKey(cacheKey)
             .placeholderMemoryCacheKey(cacheKey)
-            .crossfade(if (isMobile) 250 else 0)
+            .crossfade(if (isMobile) 250 else GmcLook.ImageFadeMs)
             .build()
     }
 

@@ -501,7 +501,9 @@ fun DetailsScreen(
         val requestedSeason = detailSeasonForAutomaticSelection(seasonIndex, uiState.currentSeason, initialSeason)
         if (uiState.totalSeasons > 1 && uiState.currentSeason != requestedSeason) {
             selectedEpisodeIdentity = null
-            delay(100)
+            // GMC smooth motion: a season already in memory switches at once; the short wait
+            // only spares network loads for seasons skipped over quickly.
+            if (!viewModel.isSeasonReady(requestedSeason)) delay(100)
             viewModel.loadSeason(requestedSeason)
         }
     }
@@ -3243,10 +3245,44 @@ private fun DetailsEpisodeRail(
 
     val currentOnEpisodeClick = rememberUpdatedState(onEpisodeClick)
 
+    // GMC smooth motion: a new season's episodes fade in and slide a little from the side the
+    // season tabs moved to (right for a later season, left for an earlier one), instead of the
+    // rail swapping in one frame. Only a graphics-layer change: cheap on every box.
+    val railSeason = if (isSeasonLoading) null else episodes.firstOrNull()?.seasonNumber
+    val railLastSeason = remember { IntArray(1) { -1 } }
+    val railProgress = remember { androidx.compose.runtime.mutableFloatStateOf(1f) }
+    val railDirection = remember { androidx.compose.runtime.mutableFloatStateOf(1f) }
+    val railAnimation = remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    androidx.compose.runtime.SideEffect {
+        if (railSeason != null) {
+            val last = railLastSeason[0]
+            if (last != -1 && railSeason != last) {
+                railDirection.floatValue = if (railSeason > last) 1f else -1f
+                railProgress.floatValue = 0f
+                railAnimation.intValue += 1
+            }
+            railLastSeason[0] = railSeason
+        }
+    }
+    LaunchedEffect(railAnimation.intValue) {
+        if (railProgress.floatValue < 1f) {
+            animate(railProgress.floatValue, 1f, animationSpec = tween(280, easing = FastOutSlowInEasing)) { value, _ ->
+                railProgress.floatValue = value
+            }
+        }
+    }
+    val railSlidePx = with(LocalDensity.current) { 56.dp.toPx() }
+
     Box(modifier = Modifier.fillMaxWidth()) {
         TvPivotScroll { LazyRow(
             state = episodeRowState,
-            modifier = Modifier.arvioDpadFocusGroup(enableFocusRestorer = false),
+            modifier = Modifier
+                .graphicsLayer {
+                    val p = railProgress.floatValue
+                    alpha = p
+                    translationX = (1f - p) * railDirection.floatValue * railSlidePx
+                }
+                .arvioDpadFocusGroup(enableFocusRestorer = false),
             contentPadding = PaddingValues(
                 start = contentStartPadding,
                 end = lockedDetailsRailEndPadding(
@@ -4163,7 +4199,7 @@ internal fun EpisodeCard(
             .size(widthPx, heightPx)
             .precision(Precision.INEXACT)
             .allowHardware(true)
-            .crossfade(false)
+            .crossfade(com.arflix.tv.ui.components.GmcLook.ImageFadeMs)
             .build()
     }
 

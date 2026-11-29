@@ -106,6 +106,13 @@ object GmcLook {
     fun serviceTileTint(focused: Boolean): Color =
         Color(0xFF15100C).copy(alpha = if (focused) 0.30f else 0.40f)
 
+    /**
+     * Pictures that arrive from the network fade in over this time on TV instead of popping in
+     * (Coil only fades a load that did not come from the memory cache, so a picture already in
+     * memory still shows at once).
+     */
+    const val ImageFadeMs = 180
+
     /** Extra room above and below a Home rail so the lifted card's shadow is not cut off. */
     val RailShadowRoom = 26.dp
 
