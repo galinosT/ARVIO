@@ -1,6 +1,8 @@
 import { loadStored, saveStored } from "./storage";
 
-export const OPTIONAL_NAVIGATION_SECTIONS = ["search", "watchlist", "tv"] as const;
+// "news" and "music" are tabs of the GMC Test app (ARVIO 2.5); listing them keeps a dashboard save
+// from dropping the choice synced from the boxes.
+export const OPTIONAL_NAVIGATION_SECTIONS = ["search", "watchlist", "tv", "news", "music"] as const;
 export type OptionalNavigationSection = typeof OPTIONAL_NAVIGATION_SECTIONS[number];
 
 export function normalizedHiddenNavigationSections(value: unknown): OptionalNavigationSection[] {
@@ -8,7 +10,7 @@ export function normalizedHiddenNavigationSections(value: unknown): OptionalNavi
 }
 
 export function navigationSectionVisible(section: string, hidden: unknown, isKids = false): boolean {
-  return !normalizedHiddenNavigationSections(hidden).includes(section as OptionalNavigationSection) && !(isKids && section === "tv");
+  return !normalizedHiddenNavigationSections(hidden).includes(section as OptionalNavigationSection) && !(isKids && (section === "tv" || section === "music" || section === "news"));
 }
 
 export function withNavigationSectionVisible(hidden: unknown, section: OptionalNavigationSection, visible: boolean): OptionalNavigationSection[] {
