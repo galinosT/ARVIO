@@ -3226,18 +3226,6 @@ internal fun HomeInputLayer(
             .focusable()
             .then(keyEventModifier)
     ) {
-        if (!isMobile) {
-            AppTopBar(
-                selectedItem = SidebarItem.HOME,
-                isFocused = focusState.isSidebarFocused,
-                focusedIndex = focusState.sidebarFocusIndex,
-                profile = currentProfile,
-                profileCount = profileCount,
-                clockFormat = clockFormat,
-                hasUpdateBadge = hasUpdateBadge
-            )
-        }
-
         HomeRowsLayer(
             categories = categories,
             cardLogoUrls = cardLogoUrls,
@@ -3306,6 +3294,19 @@ internal fun HomeInputLayer(
                 }
             } else null
         )
+
+        // GMC look: the top bar floats over the rows layer (whose ambient background is opaque).
+        if (!isMobile) {
+            AppTopBar(
+                selectedItem = SidebarItem.HOME,
+                isFocused = focusState.isSidebarFocused,
+                focusedIndex = focusState.sidebarFocusIndex,
+                profile = currentProfile,
+                profileCount = profileCount,
+                clockFormat = clockFormat,
+                hasUpdateBadge = hasUpdateBadge
+            )
+        }
     }
 }
 

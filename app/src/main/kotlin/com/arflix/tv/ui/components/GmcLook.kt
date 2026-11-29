@@ -126,9 +126,9 @@ fun GmcAmbientBackdrop(imageUrl: String?, modifier: Modifier = Modifier) {
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        0f to Color(0xFF0E0F12).copy(alpha = 0.45f),
-                        0.5f to Color(0xFF0E0F12).copy(alpha = 0.55f),
-                        1f to Color(0xFF0E0F12).copy(alpha = 0.78f)
+                        0f to Color(0xFF0E0F12).copy(alpha = 0.22f),
+                        0.5f to Color(0xFF0E0F12).copy(alpha = 0.32f),
+                        1f to Color(0xFF0E0F12).copy(alpha = 0.62f)
                     )
                 )
         )
