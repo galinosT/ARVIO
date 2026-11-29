@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -125,9 +126,10 @@ fun AppTopBar(
             .height(AppTopBarContentTopInset)
             .background(
                 Brush.verticalGradient(
+                    // GMC look: the bar floats; only a light shade keeps the clock readable.
                     colors = listOf(
-                        Color.Black.copy(alpha = 0.72f),
-                        Color.Black.copy(alpha = 0.36f),
+                        Color.Black.copy(alpha = 0.30f),
+                        Color.Black.copy(alpha = 0.08f),
                         Color.Transparent
                     )
                 )
@@ -155,9 +157,16 @@ fun AppTopBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center
             ) {
+                // GMC look: the chips sit in one floating glass pill.
                 Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(Color(0xFF15100C).copy(alpha = 0.42f))
+                        .background(GmcLook.GlassFill)
+                        .border(1.dp, GmcLook.GlassStroke, RoundedCornerShape(50))
+                        .padding(5.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     navItems.forEachIndexed { index, item ->
                         val itemFocusIndex = if (hasProfile) index + 1 else index
@@ -204,10 +213,11 @@ private fun TopBarNavChip(
 ) {
     val accent = resolveAccentColor(fallback = Color.White)
 
+    // GMC look: focus is the solid white pill; the current page a glass one.
     val containerColor by animateColorAsState(
         targetValue = when {
             isFocused -> Color.White  // solid white pill: readable from the sofa on any artwork
-            isSelected -> Color.White.copy(alpha = 0.1f)
+            isSelected -> Color.White.copy(alpha = 0.22f)
             else -> Color.Transparent
         },
         animationSpec = tween(if (isFocused) AnimationConstants.DURATION_FAST else 0),
@@ -216,8 +226,8 @@ private fun TopBarNavChip(
     val iconColor by animateColorAsState(
         targetValue = when {
             isFocused -> TopBarFocusedContent  // dark on the white focus pill (wins over selected)
-            isSelected -> accent  // selected icon gets accent
-            else -> Color.White.copy(alpha = 0.62f)
+            isSelected -> Color.White
+            else -> Color.White.copy(alpha = 0.78f)
         },
         animationSpec = tween(if (isFocused) AnimationConstants.DURATION_FAST else 0),
         label = "topbar_icon_color"
@@ -225,8 +235,8 @@ private fun TopBarNavChip(
     val textColor by animateColorAsState(
         targetValue = when {
             isFocused -> TopBarFocusedContent  // dark on the white focus pill (wins over selected)
-            isSelected -> accent  // selected text gets accent
-            else -> Color.White.copy(alpha = 0.68f)
+            isSelected -> Color.White
+            else -> Color.White.copy(alpha = 0.82f)
         },
         animationSpec = tween(if (isFocused) AnimationConstants.DURATION_FAST else 0),
         label = "topbar_text_color"
@@ -247,13 +257,13 @@ private fun TopBarNavChip(
     Row(
         modifier = Modifier
             .testTag("topbar-item-${item.name}")
-            .clip(RoundedCornerShape(16.dp))
-            .background(containerColor)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
             }
-            .padding(horizontal = 14.dp, vertical = 9.dp),
+            .clip(RoundedCornerShape(50))
+            .background(containerColor)
+            .padding(horizontal = 16.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.QueryStats
 import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.runtime.Composable
@@ -56,7 +57,11 @@ internal val GMC_CLAUDE_ROWS = listOf(160, 161, 162, 169, 163)
 internal const val GMC_ACCOUNTS_EXPORT_INDEX = 22
 
 /** In Settings → Interface, after the Netflix-style Home switch. */
-internal val GMC_HOME_ROWS = listOf(165, 166, 167, 168)
+internal val GMC_HOME_ROWS = listOf(170, 165, 166, 167, 168)
+
+private const val TITLE_EFFECTS = "Εφέ εμφάνισης (GMC)"
+private const val DESC_EFFECTS =
+    "Πλήρη: σκιές, λάμψη και ομαλές μεταβάσεις στο φόντο. Ελαφριά: η ίδια εμφάνιση χωρίς τα βαριά εφέ, για αδύναμα κουτιά. Αυτόματα: ανάλογα με τη μνήμη του κουτιού. Μόνο σε αυτή τη συσκευή."
 
 private const val TITLE_SNAPPY = "Γρήγορες κινήσεις στην αρχική (GMC)"
 private const val DESC_SNAPPY =
@@ -116,6 +121,10 @@ internal fun onGmcClaudeRowClick(context: Context, index: Int) {
             revision++
         }
         163, 164 -> onGmcExtraRowClick(index)
+        170 -> {
+            com.arflix.tv.ui.components.GmcLook.cycle(context)
+            revision++
+        }
         165 -> {
             com.arflix.tv.ui.screens.home.GmcHomeMotion.setEnabled(
                 context, !com.arflix.tv.ui.screens.home.GmcHomeMotion.isEnabled(context)
@@ -205,6 +214,17 @@ internal fun GmcClaudeTvRow(index: Int, isFocused: Boolean, modifier: Modifier) 
             modifier = modifier,
         )
         163, 164 -> GmcExtraTvRow(index, isFocused, modifier)
+        170 -> SettingsRow(
+            icon = Icons.Default.AutoAwesome,
+            title = TITLE_EFFECTS,
+            subtitle = DESC_EFFECTS,
+            value = remember(revision, com.arflix.tv.ui.components.GmcLook.mode) {
+                com.arflix.tv.ui.components.GmcLook.summary(context)
+            },
+            isFocused = isFocused,
+            onClick = { onGmcClaudeRowClick(context, 170) },
+            modifier = modifier,
+        )
         165 -> SettingsToggleRow(
             title = TITLE_SNAPPY,
             subtitle = DESC_SNAPPY,

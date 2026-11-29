@@ -110,6 +110,8 @@ fun MediaCard(
     artworkHeight: Dp? = null,
     /** The artwork fills the height the parent gives the card (a parent that animates the size). */
     fillArtworkHeight: Boolean = false,
+    /** GMC: a fixed width/height ratio (near-square platform tiles), over the landscape/poster one. */
+    aspectRatioOverride: Float? = null,
 ) {
     // If this is a placeholder card, show skeleton only
     if (item.isPlaceholder) {
@@ -127,7 +129,7 @@ fun MediaCard(
     val visualFocused = isFocusedOverride || isFocused
     val isMobile = LocalDeviceType.current.isTouchDevice()
 
-    val aspectRatio = if (isLandscape) 16f / 9f else 2f / 3f
+    val aspectRatio = aspectRatioOverride ?: if (isLandscape) 16f / 9f else 2f / 3f
     // Landscape cards should prefer wide artwork/backdrops.
     // Poster art is portrait and looks cropped in 16:9 cards, so only use it as fallback.
     // Guard empty/blank URLs — TMDB items with no posterPath AND no backdropPath
@@ -157,9 +159,13 @@ fun MediaCard(
         item.backdrop?.takeIf { it.isNotBlank() && it != item.image }
     } else null
     val isSportsCollectionTile = item.status?.startsWith("collection:sports_collection:") == true
-    val showCollectionTitleOverlay = isCollectionTile && showTitle && !isSportsCollectionTile
+    // GMC look: streaming services show their Projectivy Icon Pack logo, no title.
+    val gmcServiceIcon = if (!isMobile) GmcLook.serviceIcon(item) else null
+    val showCollectionTitleOverlay = isCollectionTile && showTitle && !isSportsCollectionTile && gmcServiceIcon == null
     val isGenreCollectionTile = item.collectionGroup == CollectionGroupKind.GENRE
-    val rawImageUrl = if (visualFocused && enableFocusedImageSwap) {
+    val rawImageUrl = if (gmcServiceIcon != null) {
+        null
+    } else if (visualFocused && enableFocusedImageSwap) {
         explicitFocusUrl ?: collectionFocusUrl ?: baseImageUrl
     } else {
         baseImageUrl
@@ -257,11 +263,19 @@ fun MediaCard(
                 if (!artworkIsOpaque && artworkPainter == null) Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .then(if (isChannelLogo) Modifier.background(ArvioSkin.colors.surface)
+                        .then(if (gmcServiceIcon != null) Modifier.background(GmcLook.ServiceTileColor)
+                              else if (isChannelLogo) Modifier.background(ArvioSkin.colors.surface)
                               else Modifier.background(missingArtworkBrush)),
                     contentAlignment = Alignment.Center
                 ) {
-                    if (!isProviderLogo && (!isChannelLogo || imageRequest == null || channelLogoFailed) &&
+                    if (gmcServiceIcon != null) {
+                        Image(
+                            painter = androidx.compose.ui.res.painterResource(gmcServiceIcon),
+                            contentDescription = item.title,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxSize().padding(horizontal = width * 0.08f, vertical = 6.dp)
+                        )
+                    } else if (!isProviderLogo && (!isChannelLogo || imageRequest == null || channelLogoFailed) &&
                         !(showCollectionTitleOverlay && item.status?.startsWith("collection:custom_") == true)) {
                         Text(
                             text = item.title,

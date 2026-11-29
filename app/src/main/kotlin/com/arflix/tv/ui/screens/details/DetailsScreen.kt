@@ -3234,7 +3234,7 @@ private fun DetailsEpisodeRail(
         focusedItemIndex = episodeIndex,
         totalItems = episodes.size,
         itemWidth = episodeCardWidth,
-        itemSpacing = 16.dp
+        itemSpacing = if (com.arflix.tv.ui.components.GmcLook.GlassFocus) 22.dp else 16.dp
     )
 
     val currentFocusedSection by rememberUpdatedState(focusSectionForUi)
@@ -3254,10 +3254,11 @@ private fun DetailsEpisodeRail(
                     outerStartPadding = contentOuterStartPadding,
                     minimum = 520.dp
                 ),
-                top = 6.dp,
-                bottom = 6.dp,
+                // GMC look: room for the lifted card and its shadow.
+                top = if (com.arflix.tv.ui.components.GmcLook.GlassFocus) 16.dp else 6.dp,
+                bottom = if (com.arflix.tv.ui.components.GmcLook.GlassFocus) 16.dp else 6.dp,
             ),
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
+            horizontalArrangement = Arrangement.spacedBy(if (com.arflix.tv.ui.components.GmcLook.GlassFocus) 22.dp else 16.dp)
         ) {
             if (isSeasonLoading) {
                 items(4, contentType = { "DetailsScreen.rows2" }) {
@@ -3273,6 +3274,7 @@ private fun DetailsEpisodeRail(
                     val onClickForEpisode = remember(index) {
                         { currentOnEpisodeClick.value(index) }
                     }
+                    Box(Modifier.zIndex(if (isFocused) 1f else 0f)) {
                     EpisodeCard(
                         episode = episode,
                         playbackProgress = episodePlaybackProgress[episode.identity],
@@ -3283,6 +3285,7 @@ private fun DetailsEpisodeRail(
                         showFullDescription = isFocused,
                         onClick = onClickForEpisode
                     )
+                    }
                 }
             }
         } }
@@ -3621,6 +3624,8 @@ private fun detailsRailUsesFixedFirstSlotFocus(
     focusedItemIndex: Int
 ): Boolean {
     if (focusedItemIndex < 0 || totalItems <= 0) return false
+    // GMC look: the focused card itself lifts, so no fixed ring over the first slot.
+    if (com.arflix.tv.ui.components.GmcLook.GlassFocus) return false
     return totalItems > 1 && focusedItemIndex <= totalItems - 1
 }
 

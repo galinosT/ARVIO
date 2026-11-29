@@ -3272,18 +3272,6 @@ internal fun HomeInputLayer(
             .focusable()
             .then(keyEventModifier)
     ) {
-        if (!isMobile) {
-            AppTopBar(
-                selectedItem = SidebarItem.HOME,
-                isFocused = focusState.isSidebarFocused,
-                focusedIndex = focusState.sidebarFocusIndex,
-                profile = currentProfile,
-                profileCount = profileCount,
-                clockFormat = clockFormat,
-                hasUpdateBadge = hasUpdateBadge
-            )
-        }
-
         HomeRowsLayer(
             categories = categories,
             cardLogoUrls = cardLogoUrls,
@@ -3355,6 +3343,19 @@ internal fun HomeInputLayer(
                 }
             } else null
         )
+
+        // GMC look: the top bar floats over the rows layer (whose ambient background is opaque).
+        if (!isMobile) {
+            AppTopBar(
+                selectedItem = SidebarItem.HOME,
+                isFocused = focusState.isSidebarFocused,
+                focusedIndex = focusState.sidebarFocusIndex,
+                profile = currentProfile,
+                profileCount = profileCount,
+                clockFormat = clockFormat,
+                hasUpdateBadge = hasUpdateBadge
+            )
+        }
     }
 }
 
@@ -4289,8 +4290,13 @@ internal fun ContentRow(
     // poster card width so the 1.05x focus zoom has more breathing room inside the
     // existing row spacing. ~5% smaller than before.
     val effectivePosterMode = category.isPortrait(usePosterCards)
-    val cardAspectRatio = if (effectivePosterMode) 2f / 3f else 16f / 9f
-    val itemWidth = if (effectivePosterMode) HOME_TV_POSTER_CARD_WIDTH_DP.dp else HOME_TV_LANDSCAPE_CARD_WIDTH_DP.dp
+    // GMC look: streaming-service tiles are 16:9 Projectivy logos on dark glass.
+    val gmcServiceRow = isCollectionRow && category.items.isNotEmpty() &&
+        category.items.all { it.status?.startsWith("collection:collection_service_") == true }
+    val gmcServiceAspect = com.arflix.tv.ui.components.GmcLook.ServiceAspect
+    val cardAspectRatio = if (gmcServiceRow) gmcServiceAspect else if (effectivePosterMode) 2f / 3f else 16f / 9f
+    val itemWidth = if (gmcServiceRow) com.arflix.tv.ui.components.GmcLook.ServiceTileWidth
+        else if (effectivePosterMode) HOME_TV_POSTER_CARD_WIDTH_DP.dp else HOME_TV_LANDSCAPE_CARD_WIDTH_DP.dp
     val itemSpacing = 14.dp
     val itemsToRender = remember(category.items) {
         if (category.items.isEmpty()) {
@@ -4347,6 +4353,8 @@ internal fun ContentRow(
     // Handing it to an offscreen card mid-scroll makes Left briefly lose focus visually.
     val railFocusOverlayActive by remember(isCollectionRow, isCurrentRow, isScrollable, focusedItemIndex, totalItems, hasFeaturedCard) {
         derivedStateOf {
+            // GMC look: the focused card itself lifts, so no anchored ring.
+            !com.arflix.tv.ui.components.GmcLook.GlassFocus &&
             isCurrentRow && isScrollable && focusedItemIndex in 0 until totalItems &&
                 !hasFeaturedCard && (isCollectionRow ||
                     (focusedItemIndex == rowState.firstVisibleItemIndex &&
@@ -4624,6 +4632,7 @@ internal fun ContentRow(
                             enableSystemFocus = false,
                             onFocused = onCardFocused,
                             onClick = onCardClick,
+                            aspectRatioOverride = if (gmcServiceRow) gmcServiceAspect else null,
                         )
                     }
                 }

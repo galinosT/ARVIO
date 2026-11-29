@@ -24,6 +24,8 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.shadow
+import com.arflix.tv.ui.components.GmcLook
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
@@ -63,15 +65,18 @@ fun Modifier.arvioFocusable(
     onFocusChanged: (Boolean) -> Unit = {},
 ): Modifier = composed {
     val interactionSource = remember { MutableInteractionSource() }
+    // GMC look: a focused card lifts (scale + shadow), with no frame at all.
+    val gmcGlass = com.arflix.tv.ui.components.GmcLook.GlassFocus
+    val gmcFull = com.arflix.tv.ui.components.rememberGmcFullEffects()
     // Allow the user's "Accent Color" setting to override the default
-    val resolvedOutlineColor = LocalAccentColorOverride.current ?: outlineColor
+    val resolvedOutlineColor = if (gmcGlass) Color.White else LocalAccentColorOverride.current ?: outlineColor
     val isPressed by interactionSource.collectIsPressedAsState()
 
     var isFocused by remember { mutableStateOf(false) }
     val visualFocused = isFocusedOverride || (useSystemFocusForVisuals && isFocused)
     val targetScale = when {
         isPressed -> pressedScale
-        visualFocused -> focusedScale
+        visualFocused -> if (gmcGlass) maxOf(focusedScale, GmcLook.FocusScaleSmall) else focusedScale
         else -> 1f
     }
 
@@ -157,7 +162,11 @@ fun Modifier.arvioFocusable(
             scaleX = scale
             scaleY = scale
             transformOrigin = focusTransformOrigin
-        }
+        }.then(
+            if (gmcGlass && gmcFull && visualFocused) {
+                Modifier.shadow(GmcLook.CardShadow, shape, clip = false, ambientColor = Color.Black, spotColor = Color.Black)
+            } else Modifier
+        )
     } else {
         Modifier
     }
@@ -172,6 +181,8 @@ fun Modifier.arvioFocusable(
 
             onDrawWithContent {
                 drawContent()
+                // GMC look: the lift and the shadow carry the focus; no frame.
+                if (gmcGlass && highlightAlpha > 0f) return@onDrawWithContent
                 val ringAlpha = if (highlightAlpha > 0f) highlightAlpha else restBorderAlpha.value * 0.5f
                 val ringColor = resolvedOutlineColor.copy(alpha = ringAlpha)
                 when (outline) {
