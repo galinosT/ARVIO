@@ -35,11 +35,10 @@ import com.arflix.tv.ui.screens.player.audiosync.SpotConnections
  * cards that lift when focused (no frame), streaming services as Projectivy Icon Pack logos.
  *
  * Two levels, chosen per box (Settings → Interface → "Εφέ εμφάνισης"):
- * - Full: crossfading ambient background, extra blur on Android 12+, deep shadows and a glow on
- *   the focused card.
- * - Lite (boxes with under ~2.5 GB, e.g. Mi Box S, Nokia 8000): the same look with no shadows,
- *   no crossfade and no blur pass. The ambient background is still there on every box: it is the
- *   artwork decoded at a few dozen pixels and stretched, which is soft by itself and costs nothing.
+ * - Full: crossfading ambient background, deep shadows and a glow on the focused card.
+ * - Lite (boxes with under ~2.5 GB, e.g. Mi Box S, Nokia 8000): the same look with no shadows
+ *   and no crossfade. The ambient background is the same on every box: blurred once when the
+ *   art loads ([GmcSoftBlur]), never per frame.
  */
 object GmcLook {
     private const val PREFS = "gmc_local"
@@ -247,12 +246,15 @@ fun rememberGmcFullEffects(): Boolean {
 }
 
 /**
- * The whole-screen ambient background: [imageUrl] decoded tiny (32×18) and stretched, which is
- * soft by itself, darkened so the rows stay readable.
+ * The whole-screen ambient background: the art of the title in view, blurred, darkened so the
+ * rows stay readable.
  *
- * Smooth motion (29 Nov): no RenderEffect blur any more — blurring the full screen on every frame
- * of the crossfade, while the rows were moving, dropped frames on the Dune. And the background
- * only changes once focus has rested for a moment, so its crossfade never runs during a move.
+ * Smooth motion (29 Nov): the blur is done once, on a 160×90 copy of the art when it loads
+ * ([GmcSoftBlur], a few box-blur passes on the CPU, well under a millisecond), instead of a
+ * full-screen RenderEffect blur on every frame — that one dropped frames on the Dune while the
+ * rows moved. The blurred copy stretches to the screen with no visible pixels, on every box.
+ * The background also follows the focused title only after focus has rested a moment, so its
+ * crossfade never runs during a move.
  */
 @Composable
 fun GmcAmbientBackdrop(imageUrl: String?, modifier: Modifier = Modifier) {
@@ -269,14 +271,17 @@ fun GmcAmbientBackdrop(imageUrl: String?, modifier: Modifier = Modifier) {
             if (target != null) {
                 val request = remember(target) {
                     ImageRequest.Builder(context)
-                        .data(com.arflix.tv.util.TmdbImageSizing.forSlot(target, 64, 36, com.arflix.tv.util.TmdbImageSizing.Kind.BACKDROP))
-                        .size(32, 18)
+                        .data(com.arflix.tv.util.TmdbImageSizing.forSlot(target, 300, 169, com.arflix.tv.util.TmdbImageSizing.Kind.BACKDROP))
+                        .size(GmcSoftBlur.WIDTH, GmcSoftBlur.HEIGHT)
+                        .allowHardware(false)
+                        .transformations(GmcSoftBlur)
                         .build()
                 }
                 AsyncImage(
                     model = request,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
+                    filterQuality = androidx.compose.ui.graphics.FilterQuality.High,
                     modifier = Modifier.fillMaxSize()
                 )
             }
@@ -297,5 +302,61 @@ fun GmcAmbientBackdrop(imageUrl: String?, modifier: Modifier = Modifier) {
                     )
                 )
         )
+    }
+}
+
+/**
+ * A soft blur for the ambient background, done once per picture: the art is scaled to 160×90 and
+ * box-blurred three times each way (close to a Gaussian). Stretched to the screen, a picture this
+ * blurred shows no pixel steps.
+ */
+object GmcSoftBlur : coil.transform.Transformation {
+    const val WIDTH = 160
+    const val HEIGHT = 90
+    private const val RADIUS = 7
+    private const val PASSES = 3
+
+    override val cacheKey: String = "gmc-soft-blur-$WIDTH-$RADIUS-$PASSES"
+
+    override suspend fun transform(input: android.graphics.Bitmap, size: coil.size.Size): android.graphics.Bitmap {
+        val bitmap = android.graphics.Bitmap.createScaledBitmap(input, WIDTH, HEIGHT, true)
+            .copy(android.graphics.Bitmap.Config.ARGB_8888, true)
+        val w = bitmap.width
+        val h = bitmap.height
+        val pixels = IntArray(w * h)
+        bitmap.getPixels(pixels, 0, w, 0, 0, w, h)
+        val scratch = IntArray(w * h)
+        repeat(PASSES) {
+            boxBlur(pixels, scratch, w, h, horizontal = true)
+            boxBlur(scratch, pixels, w, h, horizontal = false)
+        }
+        bitmap.setPixels(pixels, 0, w, 0, 0, w, h)
+        return bitmap
+    }
+
+    /** One box-blur pass along rows or columns, edges clamped, with a running sum. */
+    private fun boxBlur(src: IntArray, dst: IntArray, w: Int, h: Int, horizontal: Boolean) {
+        val lines = if (horizontal) h else w
+        val length = if (horizontal) w else h
+        val window = RADIUS * 2 + 1
+        for (line in 0 until lines) {
+            fun at(i: Int): Int {
+                val c = i.coerceIn(0, length - 1)
+                return if (horizontal) line * w + c else c * w + line
+            }
+            var r = 0; var g = 0; var b = 0
+            for (i in -RADIUS..RADIUS) {
+                val p = src[at(i)]
+                r += (p shr 16) and 0xFF; g += (p shr 8) and 0xFF; b += p and 0xFF
+            }
+            for (i in 0 until length) {
+                dst[at(i)] = (0xFF shl 24) or ((r / window) shl 16) or ((g / window) shl 8) or (b / window)
+                val out = src[at(i - RADIUS)]
+                val inn = src[at(i + RADIUS + 1)]
+                r += ((inn shr 16) and 0xFF) - ((out shr 16) and 0xFF)
+                g += ((inn shr 8) and 0xFF) - ((out shr 8) and 0xFF)
+                b += (inn and 0xFF) - (out and 0xFF)
+            }
+        }
     }
 }
