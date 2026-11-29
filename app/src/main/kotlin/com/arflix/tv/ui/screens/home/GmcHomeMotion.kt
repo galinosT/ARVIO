@@ -2,7 +2,7 @@ package com.arflix.tv.ui.screens.home
 
 import android.content.Context
 import androidx.compose.animation.core.Easing
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -22,7 +22,7 @@ internal object GmcHomeMotion {
     private const val PREFS = "gmc_local"
     private const val KEY = "snappy_home"
 
-    private const val ARVIO_MS = 220
+    private const val ARVIO_MS = 280
     private const val SNAPPY_MS = 150
 
     var snappy by mutableStateOf(false)
@@ -63,7 +63,9 @@ internal object GmcHomeMotion {
 
     val morphMs: Int get() = if (snappy) SNAPPY_MS else ARVIO_MS
 
-    val easing: Easing get() = if (snappy) LinearOutSlowInEasing else FastOutSlowInEasing
+    val easing: Easing get() = if (snappy) LinearOutSlowInEasing else ArvioEasing
+
+    private val ArvioEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 
     /** Jump instead of animating: only with the switch on and a key held down. */
     val skipAnimation: Boolean get() = snappy && holdingKey

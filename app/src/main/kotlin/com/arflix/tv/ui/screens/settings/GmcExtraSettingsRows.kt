@@ -89,8 +89,8 @@ internal fun gmcSettingChanged(context: Context) {
 
 internal fun onGmcExtraRowClick(index: Int) {
     when (index) {
-        63 -> showMemoryDialog = true
-        64 -> showExportDialog = true
+        163 -> showMemoryDialog = true
+        164 -> showExportDialog = true
     }
 }
 
@@ -101,26 +101,26 @@ private fun memorySummary(context: Context): String =
 internal fun GmcExtraTvRow(index: Int, isFocused: Boolean, modifier: Modifier) {
     val context = LocalContext.current
     when (index) {
-        63 -> {
+        163 -> {
             SettingsRow(
                 icon = Icons.Default.Cloud,
                 title = TITLE_MEMORY,
                 subtitle = DESC_MEMORY,
                 value = remember(extraRevision) { memorySummary(context) },
                 isFocused = isFocused,
-                onClick = { onGmcExtraRowClick(63) },
+                onClick = { onGmcExtraRowClick(163) },
                 modifier = modifier,
             )
             GmcMemoryDialogHost()
         }
-        64 -> {
+        164 -> {
             SettingsRow(
                 icon = Icons.Default.ImportExport,
                 title = TITLE_EXPORT,
                 subtitle = DESC_EXPORT,
                 value = null,
                 isFocused = isFocused,
-                onClick = { onGmcExtraRowClick(64) },
+                onClick = { onGmcExtraRowClick(164) },
                 modifier = modifier,
             )
             GmcExportDialogHost()
@@ -136,7 +136,7 @@ internal fun GmcExtraMobileRows() {
         title = TITLE_MEMORY,
         subtitle = DESC_MEMORY,
         value = remember(extraRevision) { memorySummary(context) },
-        onClick = { onGmcExtraRowClick(63) },
+        onClick = { onGmcExtraRowClick(163) },
     )
     MobileSettingsRow(
         icon = Icons.Default.ImportExport,
@@ -144,7 +144,7 @@ internal fun GmcExtraMobileRows() {
         subtitle = DESC_EXPORT,
         value = null,
         showDivider = false,
-        onClick = { onGmcExtraRowClick(64) },
+        onClick = { onGmcExtraRowClick(164) },
     )
     GmcMemoryDialogHost()
     GmcExportDialogHost()
