@@ -4334,8 +4334,9 @@ internal fun ContentRow(
     // existing row spacing. ~5% smaller than before.
     val effectivePosterMode = category.isPortrait(usePosterCards)
     // GMC look: streaming-service tiles are 16:9 Projectivy logos on dark glass.
+    // Services and TV networks whose every tile has a logo.
     val gmcServiceRow = isCollectionRow && category.items.isNotEmpty() &&
-        category.items.all { it.status?.startsWith("collection:collection_service_") == true }
+        category.items.all { com.arflix.tv.ui.components.GmcLook.serviceIcon(it) != null }
     val gmcServiceAspect = com.arflix.tv.ui.components.GmcLook.ServiceAspect
     val cardAspectRatio = if (gmcServiceRow) gmcServiceAspect else if (effectivePosterMode) 2f / 3f else 16f / 9f
     val itemWidth = if (gmcServiceRow) com.arflix.tv.ui.components.GmcLook.ServiceTileWidth

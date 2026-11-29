@@ -111,6 +111,7 @@ import androidx.tv.material3.Text
 import coil.compose.AsyncImage
 import com.arflix.tv.ui.components.GmcAmbientBackdrop
 import com.arflix.tv.ui.components.GmcLook
+import com.arflix.tv.ui.components.gmcGlass
 import com.arflix.tv.ui.components.rememberGmcFullEffects
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.zIndex
@@ -883,14 +884,17 @@ private fun NetflixBillboardInfo(
                 icon = { tint ->
                     Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = tint, modifier = Modifier.size(24.dp))
                 },
-                highlighted = if (isFocused) focusedButton == 0 else true
+                highlighted = if (isFocused) focusedButton == 0 else true,
+                focused = isFocused && focusedButton == 0,
+                primary = true
             )
             NetflixBillboardButton(
                 label = stringResource(R.string.home_more_info),
                 icon = { tint ->
                     Icon(Icons.Filled.Info, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
                 },
-                highlighted = isFocused && focusedButton == 1
+                highlighted = isFocused && focusedButton == 1,
+                focused = isFocused && focusedButton == 1
             )
         }
     }
@@ -900,14 +904,29 @@ private fun NetflixBillboardInfo(
 private fun NetflixBillboardButton(
     label: String,
     icon: @Composable (Color) -> Unit,
-    highlighted: Boolean
+    highlighted: Boolean,
+    /** GMC look: D-pad focus is on this button (not just the resting highlight). */
+    focused: Boolean = false,
+    /** GMC look: the highlighted state of this button is the solid white call to action. */
+    primary: Boolean = false
 ) {
-    val content = if (highlighted) Color.Black else Color.White
+    val glass = GmcLook.LiftRows
+    val glassPrimary = glass && primary && highlighted
+    val glassFocused = glass && focused
+    val content = if (glass) com.arflix.tv.ui.components.gmcGlassContent(glassPrimary)
+        else if (highlighted) Color.Black else Color.White
+    val glassScale by animateFloatAsState(if (glass && focused) 1.06f else 1f, tween(160), label = "gmcGlassButton")
     Row(
         modifier = Modifier
-            .clip(RoundedCornerShape(50))
-            .background(if (highlighted) Color.White else Color.White.copy(alpha = 0.22f))
-            .padding(horizontal = 22.dp, vertical = 9.dp),
+            .then(
+                if (glass) Modifier
+                    .graphicsLayer { scaleX = glassScale; scaleY = glassScale }
+                    .gmcGlass(RoundedCornerShape(50), focused = glassFocused, primary = glassPrimary)
+                else Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(if (highlighted) Color.White else Color.White.copy(alpha = 0.22f))
+            )
+            .padding(horizontal = if (glass) 26.dp else 22.dp, vertical = if (glass) 11.dp else 9.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {

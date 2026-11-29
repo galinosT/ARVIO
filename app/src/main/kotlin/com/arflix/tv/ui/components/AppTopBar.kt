@@ -160,10 +160,9 @@ fun AppTopBar(
                 // GMC look: the chips sit in one floating glass pill.
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(Color(0xFF15100C).copy(alpha = 0.42f))
-                        .background(GmcLook.GlassFill)
-                        .border(1.dp, GmcLook.GlassStroke, RoundedCornerShape(50))
+                        // A dark tint keeps the labels readable over a bright hero.
+                        .background(Color(0xFF15100C).copy(alpha = 0.34f), RoundedCornerShape(50))
+                        .gmcGlass(RoundedCornerShape(50), focused = false)
                         .padding(5.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -202,8 +201,6 @@ fun AppTopBar(
     }
 }
 
-private val TopBarFocusedContent = Color(0xFF0B0B0D)
-
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun TopBarNavChip(
@@ -213,19 +210,11 @@ private fun TopBarNavChip(
 ) {
     val accent = resolveAccentColor(fallback = Color.White)
 
-    // GMC look: focus is the solid white pill; the current page a glass one.
-    val containerColor by animateColorAsState(
-        targetValue = when {
-            isFocused -> Color.White  // solid white pill: readable from the sofa on any artwork
-            isSelected -> Color.White.copy(alpha = 0.22f)
-            else -> Color.Transparent
-        },
-        animationSpec = tween(if (isFocused) AnimationConstants.DURATION_FAST else 0),
-        label = "topbar_chip_bg"
-    )
+    // GMC look: liquid-glass chips — bright glass with a halo on focus, soft glass for the
+    // current page.
     val iconColor by animateColorAsState(
         targetValue = when {
-            isFocused -> TopBarFocusedContent  // dark on the white focus pill (wins over selected)
+            isFocused -> Color.White
             isSelected -> Color.White
             else -> Color.White.copy(alpha = 0.78f)
         },
@@ -234,7 +223,7 @@ private fun TopBarNavChip(
     )
     val textColor by animateColorAsState(
         targetValue = when {
-            isFocused -> TopBarFocusedContent  // dark on the white focus pill (wins over selected)
+            isFocused -> Color.White
             isSelected -> Color.White
             else -> Color.White.copy(alpha = 0.82f)
         },
@@ -261,8 +250,10 @@ private fun TopBarNavChip(
                 scaleX = scale
                 scaleY = scale
             }
-            .clip(RoundedCornerShape(50))
-            .background(containerColor)
+            .then(
+                if (isFocused || isSelected) Modifier.gmcGlass(RoundedCornerShape(50), focused = isFocused)
+                else Modifier
+            )
             .padding(horizontal = 16.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -302,21 +293,12 @@ private fun TopBarSettingsGear(
 
     val iconColor by animateColorAsState(
         targetValue = when {
-            isFocused -> TopBarFocusedContent  // dark on the white focus circle (wins over selected)
-            isSelected -> accent  // selected settings gear gets accent
+            isFocused -> Color.White  // GMC look: white on the focused glass circle
+            isSelected -> Color.White
             else -> Color.White.copy(alpha = 0.5f)
         },
         animationSpec = tween(if (isFocused) AnimationConstants.DURATION_FAST else 0),
         label = "topbar_settings_color"
-    )
-    val containerColor by animateColorAsState(
-        targetValue = when {
-            isFocused -> Color.White  // solid white pill: readable from the sofa on any artwork
-            isSelected -> Color.White.copy(alpha = 0.1f)
-            else -> Color.Transparent
-        },
-        animationSpec = tween(if (isFocused) AnimationConstants.DURATION_FAST else 0),
-        label = "topbar_settings_bg"
     )
     val scale by animateFloatAsState(
         targetValue = if (isFocused) 1.08f else 1f,
@@ -328,8 +310,7 @@ private fun TopBarSettingsGear(
         modifier = Modifier
             .testTag("topbar-item-SETTINGS")
             .size(36.dp)
-            .clip(CircleShape)
-            .background(containerColor)
+            .then(if (isFocused || isSelected) Modifier.gmcGlass(CircleShape, focused = isFocused) else Modifier)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale

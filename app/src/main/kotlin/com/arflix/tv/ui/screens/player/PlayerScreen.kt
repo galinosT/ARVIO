@@ -161,6 +161,7 @@ import com.arflix.tv.data.model.EpisodeIdentity
 import com.arflix.tv.data.model.StreamSource
 import com.arflix.tv.ui.screens.details.isAwaitingDebridDownload
 import com.arflix.tv.data.model.Subtitle
+import com.arflix.tv.ui.components.gmcGlass
 import com.arflix.tv.ui.components.KeepScreenOn
 import com.arflix.tv.ui.components.LoadingIndicator
 import com.arflix.tv.ui.components.Toast
@@ -6137,8 +6138,8 @@ private fun PlayerIconButton(
     val gmcGlass = com.arflix.tv.ui.components.GmcLook.GlassFocus
     val btnAccent = if (gmcGlass) Color.White else LocalAccentColorOverride.current ?: Color.White
     var focused by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(if (focused) 1.15f else 1f, label = "iconScale")
-    // GMC look: buttons are round glass chips; the big play button is always solid white.
+    val scale by animateFloatAsState(if (focused) (if (gmcGlass) 1.1f else 1.15f) else 1f, label = "iconScale")
+    // GMC look: liquid-glass round buttons; the big play button is the solid white one.
     val primary = gmcGlass && size >= 52.dp
 
     Box(
@@ -6161,16 +6162,9 @@ private fun PlayerIconButton(
             }
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onClick() }
             .graphicsLayer { scaleX = scale; scaleY = scale }
-            .background(
-                color = when {
-                    focused || primary -> btnAccent
-                    gmcGlass -> Color.White.copy(alpha = 0.12f)
-                    else -> Color.Transparent
-                },
-                shape = CircleShape
-            )
             .then(
-                if (gmcGlass && focused) Modifier.border(4.dp, Color.White.copy(alpha = 0.28f), CircleShape) else Modifier
+                if (gmcGlass) Modifier.gmcGlass(CircleShape, focused = focused, primary = primary)
+                else Modifier.background(if (focused) btnAccent else Color.Transparent, CircleShape)
             ),
         contentAlignment = Alignment.Center
     ) {
@@ -6178,8 +6172,8 @@ private fun PlayerIconButton(
             imageVector = icon,
             contentDescription = contentDescription,
             tint = when {
-                focused || primary -> Color.Black
-                gmcGlass -> Color.White.copy(alpha = 0.9f)
+                gmcGlass -> com.arflix.tv.ui.components.gmcGlassContent(primary)
+                focused -> Color.Black
                 else -> Color.White.copy(alpha = 0.6f)
             },
             modifier = Modifier.size(iconSize)

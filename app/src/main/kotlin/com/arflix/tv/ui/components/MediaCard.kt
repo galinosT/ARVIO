@@ -525,7 +525,7 @@ fun MediaCard(
             }
         }
 
-        if (showTitle && !showCollectionTitleOverlay) {
+        if (showTitle && !showCollectionTitleOverlay && gmcServiceIcon == null) {
             Spacer(modifier = Modifier.height(ArvioSkin.spacing.x2))
 
             Text(

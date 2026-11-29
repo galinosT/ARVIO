@@ -15,6 +15,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.addOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -94,8 +100,11 @@ object GmcLook {
     val ServiceTileColor = Color(0xFF1B1D22)
 
     fun serviceIcon(item: com.arflix.tv.data.model.MediaItem): Int? {
-        val slug = item.status?.removePrefix("collection:collection_service_")
-            ?.takeIf { item.status?.startsWith("collection:collection_service_") == true }
+        val status = item.status ?: return null
+        if (!status.startsWith("collection:")) return null
+        networkIcon(item.title)?.let { return it }
+        val slug = status.removePrefix("collection:collection_service_")
+            .takeIf { status.startsWith("collection:collection_service_") }
             ?: return null
         return when (slug) {
             "netflix" -> com.arflix.tv.R.drawable.gmc_svc_netflix
@@ -115,11 +124,99 @@ object GmcLook {
         }
     }
 
+    /** TV network collection tiles (the Home "Channels" row), matched by their title. */
+    private fun networkIcon(title: String): Int? =
+        when (title.trim().lowercase().replace(Regex("[^a-z0-9]"), "")) {
+            "amc" -> com.arflix.tv.R.drawable.gmc_net_amc
+            "fx" -> com.arflix.tv.R.drawable.gmc_net_fx
+            "showtime" -> com.arflix.tv.R.drawable.gmc_net_showtime
+            "bbc" -> com.arflix.tv.R.drawable.gmc_net_bbc
+            "channel4" -> com.arflix.tv.R.drawable.gmc_net_channel4
+            "skyatlantic" -> com.arflix.tv.R.drawable.gmc_net_sky_atlantic
+            else -> null
+        }
+
     val CardRadius = 20.dp
     val BillboardRadius = 26.dp
     val GlassFill = Color.White.copy(alpha = 0.10f)
     val GlassStroke = Color.White.copy(alpha = 0.16f)
 }
+
+/**
+ * GMC "painted" liquid glass for buttons (the mockup's soft style A): a translucent white fill
+ * that is brighter at the top, a specular glow at the top-left, a darker inner bottom edge, a
+ * light rim fading down the sides and a faint cyan/pink fringe at the left/right edges. Only
+ * gradients and strokes — nothing reads the backdrop — so it costs next to nothing and looks
+ * the same on every box and over video. [primary] is the solid white call to action
+ * (Play); [focused] brightens the glass and adds a soft halo outside the shape.
+ */
+fun Modifier.gmcGlass(
+    shape: androidx.compose.ui.graphics.Shape,
+    focused: Boolean,
+    primary: Boolean = false,
+): Modifier = this.drawWithCache {
+    val outline = shape.createOutline(size, layoutDirection, this)
+    val path = androidx.compose.ui.graphics.Path().apply { addOutline(outline) }
+    val top: Float; val mid: Float; val bot: Float
+    when {
+        primary -> { top = 0.97f; mid = 0.88f; bot = 0.93f }
+        focused -> { top = 0.42f; mid = 0.22f; bot = 0.28f }
+        else -> { top = 0.16f; mid = 0.06f; bot = 0.10f }
+    }
+    val fill = Brush.verticalGradient(
+        0f to Color.White.copy(alpha = top), 0.52f to Color.White.copy(alpha = mid), 1f to Color.White.copy(alpha = bot)
+    )
+    val depth = Brush.verticalGradient(
+        0.55f to Color.Transparent, 1f to Color.Black.copy(alpha = if (primary) 0.10f else 0.14f)
+    )
+    val spec = Brush.radialGradient(
+        listOf(Color.White.copy(alpha = if (focused) 0.6f else if (primary) 0.5f else 0.28f), Color.Transparent),
+        center = Offset(size.width * 0.3f, 0f),
+        radius = maxOf(size.height * 1.2f, 1f)
+    )
+    val rimAlpha = if (focused) 1f else 0.45f
+    val rim = Brush.linearGradient(
+        0f to Color.White.copy(alpha = minOf(1f, rimAlpha + 0.15f)),
+        0.45f to Color.White.copy(alpha = 0.05f),
+        1f to Color.White.copy(alpha = rimAlpha * 0.6f),
+        start = Offset.Zero,
+        end = Offset(size.width * 0.35f, size.height)
+    )
+    val fringeAlpha = if (focused) 0.25f else 0.10f
+    val fringe = Brush.horizontalGradient(
+        0f to Color(0xFF82E1FF).copy(alpha = fringeAlpha),
+        0.18f to Color.Transparent,
+        0.82f to Color.Transparent,
+        1f to Color(0xFFFF8CDC).copy(alpha = fringeAlpha)
+    )
+    val stroke = (if (focused) 1.5.dp else 1.dp).toPx()
+    val halo = 4.dp.toPx()
+    val drop = 4.dp.toPx()
+    onDrawBehind {
+        // Shadow and halo only outside the shape: the glass is see-through.
+        clipPath(path, clipOp = androidx.compose.ui.graphics.ClipOp.Difference) {
+            translate(top = drop) {
+                drawPath(path, Color.Black.copy(alpha = 0.16f))
+                drawPath(path, Color.Black.copy(alpha = 0.08f), style = Stroke(width = drop * 2f))
+                drawPath(path, Color.Black.copy(alpha = 0.04f), style = Stroke(width = drop * 4f))
+            }
+            if (focused) {
+                drawPath(path, Color.White.copy(alpha = 0.22f), style = Stroke(width = halo * 2f))
+                drawPath(path, Color.White.copy(alpha = 0.08f), style = Stroke(width = halo * 4f))
+            }
+        }
+        clipPath(path) {
+            drawRect(fill)
+            drawRect(depth)
+            drawRect(spec)
+        }
+        drawPath(path, rim, style = Stroke(width = stroke))
+        drawPath(path, fringe, style = Stroke(width = stroke * 1.5f))
+    }
+}
+
+/** Text and icons on [gmcGlass]: dark on the white call to action, white on glass. */
+fun gmcGlassContent(primary: Boolean): Color = if (primary) Color(0xFF111111) else Color.White
 
 /** Full effects on this box (recomposes when the setting changes). */
 @Composable

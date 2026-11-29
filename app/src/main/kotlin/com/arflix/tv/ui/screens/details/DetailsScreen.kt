@@ -62,6 +62,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
+import com.arflix.tv.ui.components.gmcGlass
 import com.arflix.tv.ui.components.WatchedBadge
 import com.arflix.tv.ui.components.LocalBottomBarInset
 import androidx.compose.foundation.layout.width
@@ -4049,7 +4050,9 @@ private fun PremiumActionButton(
     // Animated text/icon color - white on accent bg when focused, white otherwise
     // Use dark text for light accent colors (White, Yellow) to ensure contrast
     val contentColor by animateColorAsState(
-        targetValue = if (isFocused) {
+        targetValue = if (isFocused && com.arflix.tv.ui.components.GmcLook.GlassFocus) {
+            Color.White  // GMC look: white on the focused liquid-glass pill
+        } else if (isFocused) {
             val l = 0.299f * accent.red + 0.587f * accent.green + 0.114f * accent.blue
             if (l > 0.5f) Color.Black else Color.White
         } else Color.White.copy(alpha = 0.9f),
@@ -4073,9 +4076,13 @@ private fun PremiumActionButton(
                 scaleY = scale
             }
             .width(animatedWidth)
-            .background(
-                if (isFocused) backgroundColor else Color.Transparent,
-                shape
+            .then(
+                if (com.arflix.tv.ui.components.GmcLook.GlassFocus) {
+                    if (isFocused) Modifier.gmcGlass(RoundedCornerShape(50), focused = true) else Modifier
+                } else Modifier.background(
+                    if (isFocused) backgroundColor else Color.Transparent,
+                    shape
+                )
             )
             .then(
                 if (borderAlpha > 0f) {
