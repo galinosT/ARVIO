@@ -113,7 +113,10 @@ object GmcLook {
     const val ImageFadeMs = 180
 
     /** The ambient background follows the focused title only after focus rests this long. */
-    const val AmbientSettleMs = 450L
+    const val AmbientSettleMs = 200L
+
+    /** Crossfade of the ambient background (cheap now: the art is pre-blurred). */
+    const val AmbientFadeMs = 350
 
     /** Extra room above and below a Home rail so the lifted card's shadow is not cut off. */
     val RailShadowRoom = 26.dp
@@ -287,7 +290,7 @@ fun GmcAmbientBackdrop(imageUrl: String?, modifier: Modifier = Modifier) {
             }
         }
         if (full) {
-            Crossfade(targetState = shown, animationSpec = tween(600), label = "gmcAmbient") { layer(it) }
+            Crossfade(targetState = shown, animationSpec = tween(GmcLook.AmbientFadeMs), label = "gmcAmbient") { layer(it) }
         } else {
             layer(shown)
         }
