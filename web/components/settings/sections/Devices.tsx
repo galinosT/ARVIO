@@ -59,6 +59,10 @@ export function AppearanceSection() {
           <Toggle label="Show Music" value={navigationSectionVisible("music", settings.hiddenNavigationSections)}
             onChange={(visible) => set({ hiddenNavigationSections: withNavigationSectionVisible(settings.hiddenNavigationSections, "music", visible) })} />
         </Row>}
+        {!kidsLevelOf(activeProfile) && <Row id="navigation-news" label="Show News" hint="TV app only." scope="android">
+          <Toggle label="Show News" value={navigationSectionVisible("news", settings.hiddenNavigationSections)}
+            onChange={(visible) => set({ hiddenNavigationSections: withNavigationSectionVisible(settings.hiddenNavigationSections, "news", visible) })} />
+        </Row>}
       </Group>
       <Group title="Title pages">
         <Row id="spoiler-blur" label="Blur episode spoilers" hint="Blur thumbnails and descriptions of episodes you haven't watched." scope="all">

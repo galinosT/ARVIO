@@ -99,6 +99,13 @@ object GmcLook {
     val ServiceTileWidth = 236.dp
     val ServiceTileColor = Color(0xFF1B1D22)
 
+    /**
+     * Service/channel tiles are tinted glass over the ambient background (not a solid grey). The
+     * focused tile's lift shadow shows through the glass, so it gets a lighter tint to stay even.
+     */
+    fun serviceTileTint(focused: Boolean): Color =
+        Color(0xFF15100C).copy(alpha = if (focused) 0.22f else 0.40f)
+
     fun serviceIcon(item: com.arflix.tv.data.model.MediaItem): Int? {
         val status = item.status ?: return null
         if (!status.startsWith("collection:")) return null
@@ -148,7 +155,7 @@ object GmcLook {
  * light rim fading down the sides and a faint cyan/pink fringe at the left/right edges. Only
  * gradients and strokes — nothing reads the backdrop — so it costs next to nothing and looks
  * the same on every box and over video. [primary] is the solid white call to action
- * (Play); [focused] brightens the glass and adds a soft halo outside the shape.
+ * (Play); [focused] brightens the glass and its rim (a single outline, no outer halo).
  */
 fun Modifier.gmcGlass(
     shape: androidx.compose.ui.graphics.Shape,
@@ -190,19 +197,15 @@ fun Modifier.gmcGlass(
         1f to Color(0xFFFF8CDC).copy(alpha = fringeAlpha)
     )
     val stroke = (if (focused) 1.5.dp else 1.dp).toPx()
-    val halo = 4.dp.toPx()
     val drop = 4.dp.toPx()
     onDrawBehind {
-        // Shadow and halo only outside the shape: the glass is see-through.
+        // Shadow only outside the shape: the glass is see-through. No outer halo on focus — the
+        // brighter glass and its single rim carry the focus (one outline, not two).
         clipPath(path, clipOp = androidx.compose.ui.graphics.ClipOp.Difference) {
             translate(top = drop) {
                 drawPath(path, Color.Black.copy(alpha = 0.16f))
                 drawPath(path, Color.Black.copy(alpha = 0.08f), style = Stroke(width = drop * 2f))
                 drawPath(path, Color.Black.copy(alpha = 0.04f), style = Stroke(width = drop * 4f))
-            }
-            if (focused) {
-                drawPath(path, Color.White.copy(alpha = 0.22f), style = Stroke(width = halo * 2f))
-                drawPath(path, Color.White.copy(alpha = 0.08f), style = Stroke(width = halo * 4f))
             }
         }
         clipPath(path) {

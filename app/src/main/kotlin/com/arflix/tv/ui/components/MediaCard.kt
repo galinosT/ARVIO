@@ -241,7 +241,8 @@ fun MediaCard(
                     else -> Modifier.aspectRatio(aspectRatio)
                 }),
             shape = shape,
-            backgroundColor = ArvioSkin.colors.surface,
+            // GMC look: service/channel logo tiles are glass, so the ambient background shows through.
+            backgroundColor = if (gmcServiceIcon != null) Color.Transparent else ArvioSkin.colors.surface,
             outlineColor = ArvioSkin.colors.focusOutline,
             outlineWidth = jumpBorderWidth,
             showRestBorder = true,
@@ -263,7 +264,9 @@ fun MediaCard(
                 if (!artworkIsOpaque && artworkPainter == null) Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .then(if (gmcServiceIcon != null) Modifier.background(GmcLook.ServiceTileColor)
+                        .then(if (gmcServiceIcon != null) Modifier
+                                  .background(GmcLook.serviceTileTint(isFocused))
+                                  .gmcGlass(shape, focused = false)
                               else if (isChannelLogo) Modifier.background(ArvioSkin.colors.surface)
                               else Modifier.background(missingArtworkBrush)),
                     contentAlignment = Alignment.Center

@@ -9,7 +9,7 @@ export function normalizedHiddenNavigationSections(value: unknown): OptionalNavi
 }
 
 export function navigationSectionVisible(section: string, hidden: unknown, isKids = false): boolean {
-  return !normalizedHiddenNavigationSections(hidden).includes(section as OptionalNavigationSection) && !(isKids && (section === "tv" || section === "music"));
+  return !normalizedHiddenNavigationSections(hidden).includes(section as OptionalNavigationSection) && !(isKids && (section === "tv" || section === "music" || section === "news"));
 }
 
 export function withNavigationSectionVisible(hidden: unknown, section: OptionalNavigationSection, visible: boolean): OptionalNavigationSection[] {
