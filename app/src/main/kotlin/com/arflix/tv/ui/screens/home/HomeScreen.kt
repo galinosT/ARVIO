@@ -1112,6 +1112,49 @@ fun HomeScreen(
             !focusState.isSidebarFocused && billboardItem != null && uiState.heroItem.isSameHomeHero(billboardItem)
     }
 
+    // GMC look: while focus is on the billboard or the top bar, the billboard moves on to
+    // another top title every few seconds. It holds while its trailer plays and while
+    // focus is down in the rows. The next backdrop is loaded first, so the switch is a
+    // crossfade and never an empty frame.
+    val gmcBillboardTrailerPlaying by rememberUpdatedState(billboardTrailerKey != null)
+    LaunchedEffect(netflixHome, focusState.isHeroFocused, focusState.isSidebarFocused, billboardHidden, homeOverlayOpen) {
+        if (!netflixHome || !com.arflix.tv.ui.components.GmcLook.LiftRows) return@LaunchedEffect
+        if (billboardHidden || homeOverlayOpen) return@LaunchedEffect
+        if (!focusState.isHeroFocused && !focusState.isSidebarFocused) return@LaunchedEffect
+        while (true) {
+            delay(com.arflix.tv.ui.components.GmcLook.BillboardRotateMs)
+            if (gmcBillboardTrailerPlaying) continue
+            val current = billboardItem ?: continue
+            val candidates = netflixBillboardCandidates(
+                latestDisplayCategories.filterNot { it.id == HOME_COMING_UP_ROW_ID }
+            ) { item ->
+                viewModel.isIptvItem(item) || viewModel.isCollectionItem(item) || viewModel.isSportsHomeItem(item)
+            }.filter { kidsFilterState.allows(it) && homeRowItemKey(it) != homeRowItemKey(current) }
+            if (candidates.isEmpty()) continue
+            val next = chooseNetflixBillboard(candidates, NetflixBillboardHistory.read(context, currentProfile?.id))
+            val art = (next.backdrop ?: next.image).takeIf { it.isNotBlank() }
+            if (art != null) {
+                val metrics = context.resources.displayMetrics
+                val w = metrics.widthPixels.coerceAtLeast(1)
+                val h = (w * 9 / 16).coerceAtLeast(1)
+                runCatching {
+                    context.imageLoader.execute(
+                        ImageRequest.Builder(context)
+                            .data(com.arflix.tv.util.TmdbImageSizing.forSlot(art, w, h, com.arflix.tv.util.TmdbImageSizing.Kind.BACKDROP))
+                            .size(w, h)
+                            .precision(coil.size.Precision.INEXACT)
+                            .build()
+                    )
+                }
+            }
+            // Focus or the trailer may have changed while the image loaded.
+            if (gmcBillboardTrailerPlaying) continue
+            NetflixBillboardHistory.record(context, currentProfile?.id, homeRowItemKey(next))
+            billboardItem = next
+            billboardKey = homeRowItemKey(next)
+        }
+    }
+
     BackHandler(enabled = showContextMenu) {
         showContextMenu = false
         contextMenuItem = null

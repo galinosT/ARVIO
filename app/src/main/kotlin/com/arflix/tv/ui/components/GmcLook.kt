@@ -82,6 +82,8 @@ object GmcLook {
     const val GlassFocus = true
     const val FocusScaleSmall = 1.12f
     val CardShadow = 20.dp
+    /** Netflix Home billboard: next top title every 11 s while focus is on it or the top bar. */
+    const val BillboardRotateMs = 11_000L
 
     /**
      * Streaming-service tiles show the Projectivy Icon Pack logo (16:9, transparent) on a dark

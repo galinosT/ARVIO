@@ -728,13 +728,20 @@ private fun NetflixBillboard(
                         .build()
                 }
             }
-            if (backdropRequest != null) {
-                AsyncImage(
-                    model = backdropRequest,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
+            // GMC look: a new billboard title (it rotates) crossfades in.
+            androidx.compose.animation.Crossfade(
+                targetState = backdropRequest,
+                animationSpec = tween(if (bleed) 700 else 0),
+                label = "gmcBillboardArt"
+            ) { request ->
+                if (request != null) {
+                    AsyncImage(
+                        model = request,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
             }
             if (autoplayEnabled && trailerKey != null) {
                 TrailerPlayer(
@@ -775,19 +782,40 @@ private fun NetflixBillboard(
             }
         }
         if (item != null) {
-            NetflixBillboardInfo(
-                item = item,
-                logoUrl = logoUrl,
-                isFocused = isFocused,
-                focusedButton = focusedButton,
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .fillMaxWidth(0.58f)
-                    .padding(
-                        start = if (bleed) horizontalPadding + 4.dp else 39.dp,
-                        bottom = if (bleed) 46.dp else 30.dp
-                    )
-            )
+            val infoModifier = Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth(0.58f)
+                .padding(
+                    start = if (bleed) horizontalPadding + 4.dp else 39.dp,
+                    bottom = if (bleed) 46.dp else 30.dp
+                )
+            if (bleed) {
+                // The title, logo and overview fade with the artwork when the billboard rotates.
+                androidx.compose.animation.Crossfade(
+                    targetState = item.mediaType to item.id,
+                    animationSpec = tween(500),
+                    modifier = infoModifier,
+                    label = "gmcBillboardInfo"
+                ) { key ->
+                    val shown = if (key == (item.mediaType to item.id)) item else null
+                    if (shown != null) {
+                        NetflixBillboardInfo(
+                            item = shown,
+                            logoUrl = logoUrl,
+                            isFocused = isFocused,
+                            focusedButton = focusedButton
+                        )
+                    }
+                }
+            } else {
+                NetflixBillboardInfo(
+                    item = item,
+                    logoUrl = logoUrl,
+                    isFocused = isFocused,
+                    focusedButton = focusedButton,
+                    modifier = infoModifier
+                )
+            }
         }
     }
 }
