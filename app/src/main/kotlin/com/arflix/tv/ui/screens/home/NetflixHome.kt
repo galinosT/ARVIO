@@ -73,6 +73,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
@@ -107,6 +108,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import coil.compose.AsyncImage
+import com.arflix.tv.ui.components.GmcAmbientBackdrop
+import com.arflix.tv.ui.components.GmcLook
+import com.arflix.tv.ui.components.rememberGmcFullEffects
 import coil.compose.AsyncImagePainter
 import coil.compose.rememberAsyncImagePainter
 import coil.request.ImageRequest
@@ -332,6 +336,16 @@ internal fun NetflixTvHomeRowsLayer(
     val gmcContext = LocalContext.current
     remember { GmcHomeMotion.load(gmcContext) }
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        // GMC look: the title in view tints the whole screen behind the rows.
+        val gmcAmbientItem = if (focusState.isHeroFocused || focusState.isSidebarFocused) {
+            netflix.billboardItem
+        } else {
+            categories.getOrNull(focusState.currentRowIndex)
+                ?.let { row -> navigableHomeItems(row.items).getOrNull(focusState.currentItemIndex) }
+                ?.takeUnless { it.isPlaceholder || it.isIptvChannel() }
+                ?: netflix.billboardItem
+        }
+        GmcAmbientBackdrop(gmcAmbientItem?.let { it.backdrop ?: it.image })
         val screenHeight = maxHeight
         val topInset = AppTopBarHeight + 6.dp
         // About 70% of the screen, leaving the first row's title and the top of
@@ -578,7 +592,7 @@ private fun NetflixBillboard(
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(GmcLook.BillboardRadius)
     val borderAlpha by animateFloatAsState(
         targetValue = if (isFocused) 0.85f else 0.12f,
         animationSpec = tween(160),
@@ -591,7 +605,7 @@ private fun NetflixBillboard(
                 .border(2.dp, Color.White.copy(alpha = borderAlpha), shape)
                 // The border stays outside the media, which must not be covered.
                 .padding(3.dp)
-                .clip(RoundedCornerShape(13.dp))
+                .clip(RoundedCornerShape(GmcLook.BillboardRadius - 3.dp))
                 .background(Color.Black),
             contentAlignment = Alignment.Center
         ) {
@@ -1366,12 +1380,16 @@ private fun NetflixFeaturedCard(
                 .build()
         }
     }
+    val gmcFull = rememberGmcFullEffects()
+    val gmcShape = RoundedCornerShape(GmcLook.CardRadius)
     Box(
         modifier = Modifier
             .width(width)
             .height(height)
-            .border(2.5.dp, Color.White, RoundedCornerShape(10.dp))
-            .clip(RoundedCornerShape(10.dp))
+            // GMC look: lifted by a deep shadow and a soft white ring, not a hard frame.
+            .then(if (gmcFull) Modifier.shadow(28.dp, gmcShape, clip = false) else Modifier)
+            .border(2.dp, Color.White.copy(alpha = 0.92f), gmcShape)
+            .clip(gmcShape)
             .background(Color.Black)
             .testTag("netflix_card_${item.mediaType}_${item.id}")
     ) {
@@ -1409,12 +1427,25 @@ private fun NetflixFeaturedCard(
                             )
                         )
                 )
+                if (gmcFull) {
+                    // The light catching the lifted card's top-left corner.
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.linearGradient(
+                                    0f to Color.White.copy(alpha = 0.16f),
+                                    0.35f to Color.Transparent
+                                )
+                            )
+                    )
+                }
                 if (!logoUrl.isNullOrBlank()) {
                     CardClearLogo(
                         url = logoUrl,
                         modifier = Modifier
                             .align(Alignment.BottomStart)
-                            .padding(start = 16.dp, bottom = if (showProgress) 22.dp else 16.dp)
+                            .padding(start = 16.dp, bottom = if (showProgress) 30.dp else 16.dp)
                             .testTag("netflix_logo_${item.mediaType}_${item.id}")
                     )
                 } else {
@@ -1445,8 +1476,9 @@ private fun NetflixFeaturedCard(
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
                                 .padding(12.dp)
-                                .background(Color.Black.copy(alpha = 0.72f), RoundedCornerShape(6.dp))
-                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                                .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(50))
+                                .border(1.dp, GmcLook.GlassStroke, RoundedCornerShape(50))
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
                                 .testTag("netflix_continue_status_${item.mediaType}_${item.id}")
                         )
                     }
@@ -1454,19 +1486,23 @@ private fun NetflixFeaturedCard(
                 if (showProgress && item.showPlaybackProgress && !item.isWatched &&
                     item.progress in 1 until Constants.WATCHED_THRESHOLD
                 ) {
+                    // GMC look: an inset, rounded white bar instead of the red edge strip.
                     Box(
                         Modifier
                             .align(Alignment.BottomStart)
+                            .padding(start = 16.dp, end = if (item.isWatched) 44.dp else 16.dp, bottom = 14.dp)
                             .fillMaxWidth()
-                            .height(4.dp)
-                            .background(Color.White.copy(alpha = 0.25f))
+                            .height(5.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(Color.White.copy(alpha = 0.28f))
                             .testTag("netflix_continue_progress_${item.mediaType}_${item.id}")
                     ) {
                         Box(
                             Modifier
                                 .fillMaxWidth(item.progress.coerceIn(0, 100) / 100f)
                                 .fillMaxHeight()
-                                .background(Color(0xFFE50914))
+                                .clip(RoundedCornerShape(50))
+                                .background(Color.White)
                         )
                     }
                 }

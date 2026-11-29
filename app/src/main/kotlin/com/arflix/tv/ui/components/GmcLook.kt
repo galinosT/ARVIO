@@ -1,0 +1,136 @@
+package com.arflix.tv.ui.components
+
+import android.content.Context
+import android.os.Build
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import com.arflix.tv.ui.screens.player.audiosync.SpotConnections
+
+/*
+ * GMC personal build: the "Odin / Fusion" look (Nov 2026) — glass top bar, an ambient background
+ * taken from the title in view, rounder cards that lift when focused.
+ *
+ * Two levels, chosen per box (Settings → Interface → "Εφέ εμφάνισης"):
+ * - Full: crossfading ambient background, extra blur on Android 12+, deep shadows and a glow on
+ *   the focused card.
+ * - Lite (boxes with under ~2.5 GB, e.g. Mi Box S, Nokia 8000): the same look with no shadows,
+ *   no crossfade and no blur pass. The ambient background is still there on every box: it is the
+ *   artwork decoded at a few dozen pixels and stretched, which is soft by itself and costs nothing.
+ */
+object GmcLook {
+    private const val PREFS = "gmc_local"
+    private const val KEY = "ui_effects"
+
+    enum class Effects(val label: String) { AUTO("Αυτόματα"), FULL("Πλήρη"), LITE("Ελαφριά") }
+
+    var mode by mutableStateOf(Effects.AUTO)
+        private set
+    private var loaded = false
+    private var lowMemory: Boolean? = null
+
+    fun load(context: Context) {
+        if (loaded) return
+        loaded = true
+        val stored = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)
+        mode = Effects.values().firstOrNull { it.name == stored } ?: Effects.AUTO
+    }
+
+    fun cycle(context: Context) {
+        load(context)
+        mode = Effects.values()[(mode.ordinal + 1) % Effects.values().size]
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, mode.name).apply()
+    }
+
+    fun isFull(context: Context): Boolean {
+        load(context)
+        return when (mode) {
+            Effects.FULL -> true
+            Effects.LITE -> false
+            Effects.AUTO -> !(lowMemory ?: SpotConnections.isLowMemoryTv(context).also { lowMemory = it })
+        }
+    }
+
+    /** What Auto resolves to on this box, for the settings row. */
+    fun summary(context: Context): String {
+        load(context)
+        if (mode != Effects.AUTO) return mode.label
+        return "Αυτόματα (" + (if (isFull(context)) Effects.FULL.label else Effects.LITE.label) + ")"
+    }
+
+    val CardRadius = 20.dp
+    val BillboardRadius = 26.dp
+    val GlassFill = Color.White.copy(alpha = 0.10f)
+    val GlassStroke = Color.White.copy(alpha = 0.16f)
+}
+
+/** Full effects on this box (recomposes when the setting changes). */
+@Composable
+fun rememberGmcFullEffects(): Boolean {
+    val context = LocalContext.current
+    val mode = GmcLook.mode
+    return remember(mode) { GmcLook.isFull(context) }
+}
+
+/**
+ * The whole-screen ambient background: [imageUrl] decoded tiny and stretched (soft on any box),
+ * blurred further on Android 12+ with full effects, darkened so the rows stay readable.
+ */
+@Composable
+fun GmcAmbientBackdrop(imageUrl: String?, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val full = rememberGmcFullEffects()
+    val url = imageUrl?.takeIf { it.isNotBlank() }
+    Box(modifier.fillMaxSize().background(Color(0xFF0E0F12))) {
+        val layer: @Composable (String?) -> Unit = { target ->
+            if (target != null) {
+                val request = remember(target) {
+                    ImageRequest.Builder(context)
+                        .data(com.arflix.tv.util.TmdbImageSizing.forSlot(target, 64, 36, com.arflix.tv.util.TmdbImageSizing.Kind.BACKDROP))
+                        .size(64, 36)
+                        .build()
+                }
+                AsyncImage(
+                    model = request,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(if (full && Build.VERSION.SDK_INT >= 31) Modifier.blur(48.dp) else Modifier)
+                )
+            }
+        }
+        if (full) {
+            Crossfade(targetState = url, animationSpec = tween(600), label = "gmcAmbient") { layer(it) }
+        } else {
+            layer(url)
+        }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0f to Color(0xFF0E0F12).copy(alpha = 0.45f),
+                        0.5f to Color(0xFF0E0F12).copy(alpha = 0.55f),
+                        1f to Color(0xFF0E0F12).copy(alpha = 0.78f)
+                    )
+                )
+        )
+    }
+}
