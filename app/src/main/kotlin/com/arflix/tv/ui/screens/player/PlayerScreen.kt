@@ -4952,25 +4952,38 @@ private fun PlayerScreenContent(args: PlayerScreenArgs, viewModel: PlayerViewMod
                     // Bottom controls - positioned at very bottom.
                     // Gradient made stronger on touch devices so the icon row stays readable
                     // against bright content. Issue #97.
+                    // GMC look (TV): the controls sit in one floating glass panel.
+                    val gmcGlassPanel = !isTouchDevice && com.arflix.tv.ui.components.GmcLook.GlassFocus
+                    val gmcPanelShape = RoundedCornerShape(32.dp)
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .align(Alignment.BottomCenter)
-                            .background(
-                                Brush.verticalGradient(
-                                    colorStops = if (isTouchDevice) arrayOf(
-                                        0.0f to Color.Transparent,
-                                        0.2f to Color.Black.copy(alpha = 0.5f),
-                                        1.0f to Color.Black.copy(alpha = 0.85f)
-                                    ) else arrayOf(
-                                        0.0f to Color.Transparent,
-                                        0.3f to Color.Black.copy(alpha = 0.2f),
-                                        1.0f to Color.Black.copy(alpha = 0.7f)
+                            .then(
+                                if (gmcGlassPanel) Modifier
+                                    .padding(start = 48.dp, end = 48.dp, bottom = 28.dp)
+                                    .clip(gmcPanelShape)
+                                    .background(Color(0xFF15100C).copy(alpha = 0.58f))
+                                    .background(com.arflix.tv.ui.components.GmcLook.GlassFill)
+                                    .border(1.dp, com.arflix.tv.ui.components.GmcLook.GlassStroke, gmcPanelShape)
+                                    .padding(start = 28.dp, end = 28.dp, top = 18.dp, bottom = 16.dp)
+                                else Modifier
+                                    .background(
+                                        Brush.verticalGradient(
+                                            colorStops = if (isTouchDevice) arrayOf(
+                                                0.0f to Color.Transparent,
+                                                0.2f to Color.Black.copy(alpha = 0.5f),
+                                                1.0f to Color.Black.copy(alpha = 0.85f)
+                                            ) else arrayOf(
+                                                0.0f to Color.Transparent,
+                                                0.3f to Color.Black.copy(alpha = 0.2f),
+                                                1.0f to Color.Black.copy(alpha = 0.7f)
+                                            )
+                                        )
                                     )
-                                )
+                                    .padding(horizontal = if (isTouchDevice) 24.dp else 48.dp)
+                                    .padding(top = if (isTouchDevice) 16.dp else 24.dp, bottom = if (isTouchDevice) 32.dp else 24.dp)
                             )
-                            .padding(horizontal = if (isTouchDevice) 24.dp else 48.dp)
-                            .padding(top = if (isTouchDevice) 16.dp else 24.dp, bottom = if (isTouchDevice) 32.dp else 24.dp)
                     ) {
                         // Icon buttons row. On tablet we center the row and use slightly
                         // larger buttons than TV to match the shorter viewing distance and
@@ -4978,7 +4991,7 @@ private fun PlayerScreenContent(args: PlayerScreenArgs, viewModel: PlayerViewMod
                         // left-aligned layout to fit vertical orientation. Issue #97.
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = if (isTablet) Arrangement.Center else Arrangement.Start,
+                            horizontalArrangement = if (isTablet || gmcGlassPanel) Arrangement.Center else Arrangement.Start,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             // Three-way sizing: phone (compact) < TV (medium) < tablet (largest).
@@ -4987,31 +5000,37 @@ private fun PlayerScreenContent(args: PlayerScreenArgs, viewModel: PlayerViewMod
                             val smallBtn = when {
                                 isTablet -> 36.dp
                                 isPhone -> 24.dp
+                                gmcGlassPanel -> 38.dp
                                 else -> 28.dp
                             }
                             val smallIcon = when {
                                 isTablet -> 22.dp
                                 isPhone -> 17.dp
+                                gmcGlassPanel -> 20.dp
                                 else -> 19.dp
                             }
                             val midBtn = when {
                                 isTablet -> 40.dp
                                 isPhone -> 28.dp
+                                gmcGlassPanel -> 44.dp
                                 else -> 30.dp
                             }
                             val midIcon = when {
                                 isTablet -> 24.dp
                                 isPhone -> 20.dp
+                                gmcGlassPanel -> 24.dp
                                 else -> 22.dp
                             }
                             val bigBtn = when {
                                 isTablet -> 48.dp
                                 isPhone -> 34.dp
+                                gmcGlassPanel -> 58.dp
                                 else -> 38.dp
                             }
                             val bigIcon = when {
                                 isTablet -> 30.dp
                                 isPhone -> 26.dp
+                                gmcGlassPanel -> 30.dp
                                 else -> 28.dp
                             }
                             val gap = when {
@@ -5319,8 +5338,9 @@ private fun PlayerScreenContent(args: PlayerScreenArgs, viewModel: PlayerViewMod
                                 Box(modifier = Modifier.fillMaxWidth().height(barHeight).background(Color.White.copy(alpha = if (trackbarFocused) 0.25f else 0.15f), RoundedCornerShape(8.dp)))
                                 val frac = if (duration > 0) (controlsPreviewPosition.toFloat() / duration.toFloat()).coerceIn(0f, 1f) else progress
                                 Box(modifier = Modifier.fillMaxWidth().height(barHeight).align(Alignment.Center), contentAlignment = Alignment.CenterStart) {
+                                val gmcBarColor = if (gmcGlassPanel) Color.White else playerAccent
                                 Box(modifier = Modifier.fillMaxWidth(frac).fillMaxHeight().background(
-                                    if (trackbarFocused) playerAccent else playerAccent.copy(alpha = 0.8f), RoundedCornerShape(8.dp)
+                                    if (trackbarFocused) gmcBarColor else gmcBarColor.copy(alpha = 0.85f), RoundedCornerShape(8.dp)
                                 ))
                                 }
                                 val knobSize = if (isTouchDevice) 12.dp else 14.dp
@@ -5856,9 +5876,12 @@ private fun PlayerIconButton(
     onUpKey: () -> Unit = {},
     onDownKey: () -> Unit = {}
 ) {
-    val btnAccent = LocalAccentColorOverride.current ?: Color.White
+    val gmcGlass = com.arflix.tv.ui.components.GmcLook.GlassFocus
+    val btnAccent = if (gmcGlass) Color.White else LocalAccentColorOverride.current ?: Color.White
     var focused by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(if (focused) 1.15f else 1f, label = "iconScale")
+    // GMC look: buttons are round glass chips; the big play button is always solid white.
+    val primary = gmcGlass && size >= 52.dp
 
     Box(
         modifier = Modifier
@@ -5881,15 +5904,26 @@ private fun PlayerIconButton(
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onClick() }
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .background(
-                color = if (focused) btnAccent else Color.Transparent,
+                color = when {
+                    focused || primary -> btnAccent
+                    gmcGlass -> Color.White.copy(alpha = 0.12f)
+                    else -> Color.Transparent
+                },
                 shape = CircleShape
+            )
+            .then(
+                if (gmcGlass && focused) Modifier.border(4.dp, Color.White.copy(alpha = 0.28f), CircleShape) else Modifier
             ),
         contentAlignment = Alignment.Center
     ) {
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = if (focused) Color.Black else Color.White.copy(alpha = 0.6f),
+            tint = when {
+                focused || primary -> Color.Black
+                gmcGlass -> Color.White.copy(alpha = 0.9f)
+                else -> Color.White.copy(alpha = 0.6f)
+            },
             modifier = Modifier.size(iconSize)
         )
     }
