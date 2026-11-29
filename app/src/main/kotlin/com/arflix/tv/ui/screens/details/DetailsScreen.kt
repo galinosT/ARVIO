@@ -4430,11 +4430,16 @@ internal fun SeasonButton(
     onLongClick: (() -> Unit)? = null
 ) {
     val shape = CircleShape
+    // GMC look: liquid-glass season chips like the top bar — bright glass on focus, soft glass for
+    // the season on screen, no white pill and no underline.
+    val glassChips = com.arflix.tv.ui.components.GmcLook.GlassFocus && !LocalDeviceType.current.isTouchDevice()
     val targetBackgroundColor = when {
+        glassChips -> Color.Transparent
         isFocused -> Color.White
         else -> Color.Transparent
     }
     val targetTextColor = when {
+        glassChips && (isFocused || isSelected) -> Color.White
         isFocused -> Color.Black
         isSelected -> Color.White
         else -> Color.White.copy(alpha = 0.6f)
@@ -4462,6 +4467,10 @@ internal fun SeasonButton(
             .semantics { selected = isSelected }
             .testTag("season_$season")
             .background(targetBackgroundColor, shape)
+            .then(
+                if (glassChips && (isFocused || isSelected)) Modifier.gmcGlass(shape, focused = isFocused)
+                else Modifier
+            )
             .defaultMinSize(minWidth = 96.dp)
             .width(androidx.compose.foundation.layout.IntrinsicSize.Max)
             .padding(horizontal = 12.dp),
@@ -4485,7 +4494,7 @@ internal fun SeasonButton(
             WatchedBadge()
         }
         }
-        Box(Modifier.fillMaxWidth().height(2.dp).background(if (isSelected) targetTextColor else Color.Transparent))
+        if (!glassChips) Box(Modifier.fillMaxWidth().height(2.dp).background(if (isSelected) targetTextColor else Color.Transparent))
     }
 }
 

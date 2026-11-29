@@ -1162,11 +1162,23 @@ private fun NetflixContentRow(
         )
         LazyRow(
             state = rowState,
-            modifier = Modifier.testTag("home_rail_${category.id}"),
+            modifier = Modifier
+                .testTag("home_rail_${category.id}")
+                .then(if (GmcLook.LiftRows) Modifier.layout { measurable, constraints ->
+                    // The rail draws into the space of the rows above and below (it clips at its
+                    // own bounds, which would cut the shadow), but keeps its old place in the column.
+                    val room = GmcLook.RailShadowRoom.roundToPx()
+                    val placeable = measurable.measure(constraints)
+                    layout(placeable.width, (placeable.height - 2 * room).coerceAtLeast(0)) {
+                        placeable.place(0, -room)
+                    }
+                } else Modifier),
             userScrollEnabled = false,
             contentPadding = if (GmcLook.LiftRows) {
-                // Room for the lifted card and its shadow.
-                PaddingValues(start = startPadding, end = bigCardWidth, top = 14.dp, bottom = 18.dp)
+                // Room for the lifted card and its shadow on every side: the rail reaches
+                // RailShadowRoom further up and down than it takes in the layout (see above).
+                PaddingValues(start = startPadding, end = bigCardWidth,
+                    top = 14.dp + GmcLook.RailShadowRoom, bottom = 18.dp + GmcLook.RailShadowRoom)
             } else PaddingValues(start = startPadding, end = bigCardWidth),
             horizontalArrangement = Arrangement.spacedBy(if (GmcLook.LiftRows) 24.dp else 12.dp),
             verticalAlignment = Alignment.Top
@@ -1192,6 +1204,9 @@ private fun NetflixContentRow(
                 val cardWidth = if (featured) bigCardWidth else if (expanded && !gmcLift) focusedPosterWidth else restingWidth
                 val cardHeight = if (expanded && !gmcLift) bigCardHeight else cardWidth / (if (landscape) (16f / 9f) else (2f / 3f))
                 val gmcFocused = gmcLift && isCurrentRow && index == focusedItemIndex && !item.isPlaceholder
+                // Glass service/channel tiles brighten on focus instead of casting a shadow (a
+                // shadow would show through the glass).
+                val gmcServiceTile = !item.isPlaceholder && GmcLook.serviceIcon(item) != null
                 val gmcScale = animateFloatAsState(
                     if (gmcFocused) GmcLook.FocusScale else 1f,
                     if (GmcHomeMotion.skipAnimation) snap<Float>() else tween<Float>(200, easing = NetflixMotionEasing),
@@ -1207,7 +1222,7 @@ private fun NetflixContentRow(
                 // Decode once for the largest size the card takes, never once per animation frame:
                 // a poster is decoded for the focused row's poster size, so moving between rows
                 // reuses the same image.
-                val artwork = if (item.isPlaceholder) null else rememberNetflixArtwork(
+                val artwork = if (item.isPlaceholder || gmcServiceTile) null else rememberNetflixArtwork(
                     item, artLandscape,
                     if (artLandscape) cardWidth else focusedPosterWidth,
                     if (artLandscape) cardHeight else bigCardHeight,
@@ -1219,7 +1234,7 @@ private fun NetflixContentRow(
                             scaleX = gmcScale.value
                             scaleY = gmcScale.value
                         }
-                        .then(if (gmcFocused && gmcFull) Modifier.shadow(GmcLook.CardShadow + 4.dp, gmcCardShape, clip = false) else Modifier)
+                        .then(if (gmcFocused && gmcFull && !gmcServiceTile) Modifier.shadow(GmcLook.CardShadow + 4.dp, gmcCardShape, clip = false) else Modifier)
                         .testTag("netflix_morph_${item.mediaType}_${item.id}")
                 ) {
                     // The morph size is applied at layout time: the cards get their target
@@ -1269,6 +1284,7 @@ private fun NetflixContentRow(
                                 enableSystemFocus = false,
                                 artworkPainter = artwork,
                                 fillArtworkHeight = true,
+                                glassFocused = gmcFocused,
                                 onClick = onClick
                             )
                         }

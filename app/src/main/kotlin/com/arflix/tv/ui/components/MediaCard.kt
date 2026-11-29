@@ -112,6 +112,8 @@ fun MediaCard(
     fillArtworkHeight: Boolean = false,
     /** GMC: a fixed width/height ratio (near-square platform tiles), over the landscape/poster one. */
     aspectRatioOverride: Float? = null,
+    /** GMC: the parent draws the focus (Netflix Home lift); a glass service tile still brightens. */
+    glassFocused: Boolean = false,
 ) {
     // If this is a placeholder card, show skeleton only
     if (item.isPlaceholder) {
@@ -161,6 +163,8 @@ fun MediaCard(
     val isSportsCollectionTile = item.status?.startsWith("collection:sports_collection:") == true
     // GMC look: streaming services show their Projectivy Icon Pack logo, no title.
     val gmcServiceIcon = if (!isMobile) GmcLook.serviceIcon(item) else null
+    // A service tile draws its Projectivy logo on glass, never the collection artwork from the row.
+    val cardArtwork = if (gmcServiceIcon != null) null else artworkPainter
     val showCollectionTitleOverlay = isCollectionTile && showTitle && !isSportsCollectionTile && gmcServiceIcon == null
     val isGenreCollectionTile = item.collectionGroup == CollectionGroupKind.GENRE
     val rawImageUrl = if (gmcServiceIcon != null) {
@@ -177,8 +181,8 @@ fun MediaCard(
     val context = LocalContext.current
     val density = LocalDensity.current
     val overlayBrush: Brush? = null  // Gradient removed per user feedback
-    val imageRequest = remember(rawImageUrl, item.backdrop, width, aspectRatio, isMobile, isChannelLogo, isCollectionTile, artworkPainter != null) {
-        if (rawImageUrl == null || artworkPainter != null) return@remember null
+    val imageRequest = remember(rawImageUrl, item.backdrop, width, aspectRatio, isMobile, isChannelLogo, isCollectionTile, cardArtwork != null) {
+        if (rawImageUrl == null || cardArtwork != null) return@remember null
         val widthPx = with(density) { width.roundToPx() }
         val heightPx = (widthPx / aspectRatio).toInt().coerceAtLeast(1)
         // Collection tiles and channel logos keep their own artwork rules.
@@ -261,12 +265,12 @@ fun MediaCard(
         ) { _ ->
             Box(modifier = Modifier.fillMaxSize()) {
                 // Channel logos can be transparent: never leave placeholder text behind them.
-                if (!artworkIsOpaque && artworkPainter == null) Box(
+                if (!artworkIsOpaque && cardArtwork == null) Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .then(if (gmcServiceIcon != null) Modifier
-                                  .background(GmcLook.serviceTileTint(isFocused))
-                                  .gmcGlass(shape, focused = false)
+                                  .background(GmcLook.serviceTileTint(isFocused || glassFocused))
+                                  .gmcGlass(shape, focused = isFocused || glassFocused)
                               else if (isChannelLogo) Modifier.background(ArvioSkin.colors.surface)
                               else Modifier.background(missingArtworkBrush)),
                     contentAlignment = Alignment.Center
@@ -290,8 +294,8 @@ fun MediaCard(
                         )
                     }
                 }
-                if (artworkPainter != null) {
-                    Image(artworkPainter, item.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                if (cardArtwork != null) {
+                    Image(cardArtwork, item.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                 } else if (imageRequest != null) {
                     AsyncImage(
                         model = imageRequest,

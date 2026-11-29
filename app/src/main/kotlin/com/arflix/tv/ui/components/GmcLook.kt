@@ -100,11 +100,19 @@ object GmcLook {
     val ServiceTileColor = Color(0xFF1B1D22)
 
     /**
-     * Service/channel tiles are tinted glass over the ambient background (not a solid grey). The
-     * focused tile's lift shadow shows through the glass, so it gets a lighter tint to stay even.
+     * Service/channel tiles are tinted glass over the ambient background (not a solid grey); on
+     * focus the glass brightens like a top-bar chip (no shadow under the glass, it would show through).
      */
     fun serviceTileTint(focused: Boolean): Color =
-        Color(0xFF15100C).copy(alpha = if (focused) 0.22f else 0.40f)
+        Color(0xFF15100C).copy(alpha = if (focused) 0.30f else 0.40f)
+
+    /** Extra room above and below a Home rail so the lifted card's shadow is not cut off. */
+    val RailShadowRoom = 26.dp
+
+    /** TV network tiles GMC never shows (Home "Channels" row). */
+    fun isHiddenNetwork(item: com.arflix.tv.data.model.MediaItem): Boolean =
+        item.status?.startsWith("collection:") == true &&
+            item.title.trim().lowercase().replace(Regex("[^a-z0-9]"), "") == "channel4"
 
     fun serviceIcon(item: com.arflix.tv.data.model.MediaItem): Int? {
         val status = item.status ?: return null
@@ -138,7 +146,6 @@ object GmcLook {
             "fx" -> com.arflix.tv.R.drawable.gmc_net_fx
             "showtime" -> com.arflix.tv.R.drawable.gmc_net_showtime
             "bbc" -> com.arflix.tv.R.drawable.gmc_net_bbc
-            "channel4" -> com.arflix.tv.R.drawable.gmc_net_channel4
             "skyatlantic" -> com.arflix.tv.R.drawable.gmc_net_sky_atlantic
             else -> null
         }

@@ -449,8 +449,12 @@ private fun getFocusedItem(categories: List<Category>, rowIndex: Int, itemIndex:
         ?: categories.firstOrNull()?.items?.firstOrNull()
 }
 
-internal fun navigableHomeItems(items: List<MediaItem>): List<MediaItem> =
-    if (items.any { it.isPlaceholder } && items.any { !it.isPlaceholder }) items.filterNot { it.isPlaceholder } else items
+internal fun navigableHomeItems(items: List<MediaItem>): List<MediaItem> {
+    // GMC: some TV network tiles are never shown (Channel 4).
+    val shown = if (items.any { com.arflix.tv.ui.components.GmcLook.isHiddenNetwork(it) })
+        items.filterNot { com.arflix.tv.ui.components.GmcLook.isHiddenNetwork(it) } else items
+    return if (shown.any { it.isPlaceholder } && shown.any { !it.isPlaceholder }) shown.filterNot { it.isPlaceholder } else shown
+}
 
 internal fun homeRowItemKey(item: MediaItem): String {
     val episodeSuffix = item.nextEpisode?.let { "_S${it.seasonNumber}E${it.episodeNumber}" }.orEmpty()
