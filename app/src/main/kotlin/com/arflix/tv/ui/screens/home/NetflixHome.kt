@@ -393,6 +393,10 @@ internal fun NetflixTvHomeRowsLayer(
     val gmcContext = LocalContext.current
     remember { GmcHomeMotion.load(gmcContext) }
     com.arflix.tv.util.GmcPerf.countLayer()
+    val perfWhy = remember { com.arflix.tv.util.GmcPerf.Why(arrayOf("categories", "logos", "pad", "hasMore", "smooth", "loadMore", "viewAll", "netflix", "special", "click")) }
+    if (com.arflix.tv.util.GmcPerf.isActive) com.arflix.tv.util.GmcPerf.recomposed("layer", perfWhy.diff(
+        categories, cardLogoUrls, contentStartPadding, categoryHasMoreMap, smoothScrolling,
+        onLoadMoreCategory, onViewAllCategory, netflix, isSpecialItem, onItemClick))
     GmcPerfHomeMoves(categories, focusState)
     // Perf (30 Nov): Home is built so a move wakes only what it changes. Nothing in this layer's
     // own scope reads the focus: the ambient background, the list's scroll, the channel preview
@@ -1120,7 +1124,6 @@ private fun NetflixContentRow(
     onViewAll: () -> Unit,
     onItemClick: (MediaItem) -> Unit
 ) {
-    com.arflix.tv.util.GmcPerf.countRow()
     val isContinueWatching = category.id == "continue_watching"
     val isRanked = isRankedHomeRow(category)
     // Prefetching this row from the vertical list also builds its first cards.
@@ -1170,6 +1173,16 @@ private fun NetflixContentRow(
             cacheSettled = true
         }
     }
+    val perfWhy = remember { com.arflix.tv.util.GmcPerf.Why(arrayOf("category", "reset", "logos", "current", "cacheInactive",
+        "collapses", "focusIdx", "restIdx", "holding", "height", "pad", "hasMore", "viewAllShown", "featured", "overview",
+        "placed", "trailer", "delay", "volume", "loadMore", "viewAll", "click", "holdExpanded", "cacheSettled")) }
+    if (com.arflix.tv.util.GmcPerf.isActive) com.arflix.tv.util.GmcPerf.recomposed(
+        category.title.take(18),
+        perfWhy.diff(category, scrollResetRequest, cardLogoUrls, isCurrentRow, cacheInactiveRow, collapsesOffScreen,
+            focusedItemIndex, restingItemIndex, holdingHorizontal, bigCardHeight, startPadding, categoryHasMore, showViewAll,
+            featuredItem, featuredOverview, onChannelCardPlaced, trailerKey, trailerDelayMs, trailerVolume, onLoadMore,
+            onViewAll, onItemClick, holdExpanded, cacheSettled)
+    )
     val renderCacheReady = remember { mutableStateOf(false) }
     LaunchedEffect(cacheInactiveRow, cacheSettled, verticalAnimating) {
         if (!cacheInactiveRow || !cacheSettled) {

@@ -114,6 +114,42 @@ object GmcPerf {
     fun countRow() { if (active) rowCompositions.incrementAndGet() }
     fun countCard() { if (active) cardCompositions.incrementAndGet() }
 
+    /**
+     * Why a composable recomposed: which of its inputs changed since its last composition.
+     * "name" = the value changed; "name~" = a new but equal instance (an unstable input);
+     * "state" = no input changed, so its own state did; "new" = first composition.
+     */
+    class Why(private val names: Array<String>) {
+        private var prev: Array<out Any?>? = null
+        fun diff(vararg cur: Any?): String {
+            val p = prev
+            prev = cur
+            if (p == null) return "new"
+            val changed = names.indices.mapNotNull { i ->
+                val a = p[i]; val b = cur[i]
+                when {
+                    a === b -> null
+                    a == b -> if (a is Number || a is Boolean || a is String || a is Enum<*>) null else names[i] + "~"
+                    else -> names[i]
+                }
+            }
+            return if (changed.isEmpty()) "state" else changed.joinToString("+")
+        }
+    }
+
+    val isActive: Boolean get() = active
+
+    /** A recomposition of [who] (a Home row or the rows layer) and why ([Why.diff]). */
+    fun recomposed(who: String, why: String) {
+        if (!active) return
+        if (who != "layer") rowCompositions.incrementAndGet()
+        val now = System.nanoTime()
+        perfHandler?.post {
+            whys.addLast(Event(now, "$who:$why"))
+            while (whys.size > 400) whys.removeFirst()
+        }
+    }
+
     // ---- Collected data (touched only on the perf thread, except where noted) --------------
 
     private class Frame(
@@ -141,6 +177,7 @@ object GmcPerf {
     private val messages = ArrayDeque<Message>()
     private val images = ArrayDeque<Image>()
     private val events = ArrayDeque<Event>()
+    private val whys = ArrayDeque<Event>()
     private val moves = ArrayList<Move>()
     private val pending = ArrayList<String>()
     private val stats = LinkedHashMap<String, IntArray>() // kind -> [moves, janky moves, dropped, stall>50ms]
@@ -428,6 +465,7 @@ object GmcPerf {
         val msgs = messages.filter { it.endNs in move.startNs..move.endNs }.sortedByDescending { it.ms }
         val imgs = images.filter { it.endNs in move.startNs..move.endNs }
         val evs = events.filter { it.ns in move.startNs..move.endNs }
+        val why = whys.filter { it.ns in move.startNs..move.endNs }
         val f1 = { v: Float -> String.format(Locale.US, "%.0f", v) }
 
         val line = buildString {
@@ -486,6 +524,7 @@ object GmcPerf {
                 if (slowDecode != null && slowDecode.decodeMs > 0) append(", decode max ").append(slowDecode.decodeMs).append("ms")
             }
             if (evs.isNotEmpty()) append(" | ").append(evs.joinToString(", ") { it.what })
+            if (why.isNotEmpty()) append(" | why ").append(why.joinToString(", ") { it.what })
         }
         pending += line
         if (pending.size == 1) firstPendingAt = SystemClock.elapsedRealtime()
