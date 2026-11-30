@@ -415,14 +415,17 @@ internal fun tvGeneralRowsForSection(section: String): List<Int> {
         // 48 (sync by hearing) only where it exists: the sideload build.
         "subtitles" -> listOf(4, 5, 6, 7, 42, 8, 38) +
             (if (BuildConfig.AUDIO_SYNC_AVAILABLE) listOf(48) else emptyList()) +
-            listOf(39, 9, 45, BILINGUAL_SUBTITLES_ROW)
-        "ai_subtitles" -> listOf(28, 29, 30, 31, 32, 33) + LIVE_AI_SUBS_ROWS + GMC_CLAUDE_ROWS
+            listOf(39, 9, 45) +
+            (if (com.arflix.tv.util.GmcFeatures.BILINGUAL_SUBTITLES) listOf(BILINGUAL_SUBTITLES_ROW) else emptyList())
+        "ai_subtitles" -> listOf(28, 29, 30, 31, 32, 33) +
+            (if (com.arflix.tv.util.GmcFeatures.LIVE_TV) LIVE_AI_SUBS_ROWS else emptyList()) + GMC_CLAUDE_ROWS
         "playback" -> listOf(10, 11, AUTO_SOURCE_FAILOVER_ROW, EXTERNAL_PLAYER_ROW, 12, 43, 44, 55) +
             (if (com.arflix.tv.ui.screens.player.preview.SEEK_THUMBNAILS_AVAILABLE) listOf(SEEK_THUMBNAILS_ROW) else emptyList()) +
-            listOf(13, 14, 34, 37, 16, 15, 40, 27, VOD_BUFFER_ROW, LIVE_BUFFER_ROW, 53, 54, 60)
+            listOf(13, 14, 34, 37, 16, 15, 40, 27, VOD_BUFFER_ROW) +
+            (if (com.arflix.tv.util.GmcFeatures.LIVE_TV) listOf(LIVE_BUFFER_ROW) else emptyList()) + listOf(53, 54, 60)
         "appearance" -> listOf(17, 49) + GMC_HOME_ROWS + listOf(50, 18, 20, 21, 24, 23, 22, 41, 46, 36, 47, 56, 57) +
-            (if (com.arflix.tv.ui.components.KidsNavigation.hideLiveTv) emptyList() else listOf(58)) + 59 +
-            (if (com.arflix.tv.ui.components.KidsNavigation.hideLiveTv) emptyList() else listOf(MUSIC_TAB_ROW))
+            (if (com.arflix.tv.ui.components.KidsNavigation.hideLiveTv || !com.arflix.tv.util.GmcFeatures.LIVE_TV) emptyList() else listOf(58)) + 59 +
+            (if (com.arflix.tv.ui.components.KidsNavigation.hideLiveTv || !com.arflix.tv.util.GmcFeatures.MUSIC) emptyList() else listOf(MUSIC_TAB_ROW))
         // News: the tab switch, then what the tab shows. Kids profiles never get the section.
         "news" -> if (com.arflix.tv.ui.components.KidsNavigation.hideLiveTv) emptyList() else listOf(NEWS_TAB_ROW, 62, 63)
         // Music: the phone tab switch (the TV one is under Appearance), then the sources and the
@@ -676,7 +679,8 @@ fun SettingsScreen(
             add("subtitles")
             add("ai_subtitles")
             add("stream_integrations")
-            add("iptv")
+            // GMC: no Live TV / IPTV, News or Music.
+            if (com.arflix.tv.util.GmcFeatures.LIVE_TV) add("iptv")
             add("stremio")
             add("catalogs")
             add("home_server")
@@ -684,8 +688,8 @@ fun SettingsScreen(
                 add("plugins")
             }
             add("appearance")
-            if (!com.arflix.tv.ui.components.KidsNavigation.hideLiveTv) add("news")
-            if (!com.arflix.tv.ui.components.KidsNavigation.hideLiveTv) add("music")
+            if (!com.arflix.tv.ui.components.KidsNavigation.hideLiveTv && com.arflix.tv.util.GmcFeatures.NEWS) add("news")
+            if (!com.arflix.tv.ui.components.KidsNavigation.hideLiveTv && com.arflix.tv.util.GmcFeatures.MUSIC) add("music")
             add("network")
         }
     }

@@ -4861,7 +4861,7 @@ private fun PlayerScreenContent(args: PlayerScreenArgs, viewModel: PlayerViewMod
                 currentPlaybackSpeed = currentPlaybackSpeed,
                 aspectModeLabel = aspectModeLabel,
                 isCasting = isCasting,
-                showCastButton = castAvailable && !streamNeedsHeaders,
+                showCastButton = castAvailable && !streamNeedsHeaders && com.arflix.tv.util.GmcFeatures.DLNA_CAST,
                 showPipButton = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O,
                 seekPreviewFrame = displayPreviewFrame,
                 onScrubPreviewPosition = { position ->

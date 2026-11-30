@@ -1743,7 +1743,11 @@ fun HomeScreen(
                     channelPreviewPlayer = heroExoPlayer?.takeIf { isHeroIptv },
                     channelPreviewItem = displayHeroItem?.takeIf { isHeroIptv },
                     billboardHidden = billboardHidden
-                )
+                ).let { content ->
+                    // Perf (30 Nov): the same instance while nothing in it changed, so Home's
+                    // rows layer can skip recomposing when this screen recomposes for other things.
+                    remember(content) { content }
+                }
             } else null,
             onBillboardOpen = { item, play ->
                 navigateToDetailsWithCache(

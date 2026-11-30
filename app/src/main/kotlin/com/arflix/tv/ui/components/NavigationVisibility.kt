@@ -64,7 +64,13 @@ fun SidebarItem.navigationSection(): String = when (this) {
 }
 
 fun visibleNavigationItems(): List<SidebarItem> = SidebarItem.entries.filter {
-    isNavigationSectionVisible(it.navigationSection(), NavigationVisibility.hiddenSections, KidsNavigation.hideLiveTv)
+    // GMC: Live TV, News and Music are not part of the app.
+    when (it) {
+        SidebarItem.TV -> com.arflix.tv.util.GmcFeatures.LIVE_TV
+        SidebarItem.NEWS -> com.arflix.tv.util.GmcFeatures.NEWS
+        SidebarItem.MUSIC -> com.arflix.tv.util.GmcFeatures.MUSIC
+        else -> true
+    } && isNavigationSectionVisible(it.navigationSection(), NavigationVisibility.hiddenSections, KidsNavigation.hideLiveTv)
 }
 
 internal fun remapTopBarFocus(index: Int, old: List<SidebarItem>, hadProfile: Boolean,
