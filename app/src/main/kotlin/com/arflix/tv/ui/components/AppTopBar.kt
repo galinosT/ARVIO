@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -21,6 +22,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -123,9 +126,10 @@ fun AppTopBar(
             .height(AppTopBarContentTopInset)
             .background(
                 Brush.verticalGradient(
+                    // GMC look: the bar floats; only a light shade keeps the clock readable.
                     colors = listOf(
-                        Color.Black.copy(alpha = 0.72f),
-                        Color.Black.copy(alpha = 0.36f),
+                        Color.Black.copy(alpha = 0.30f),
+                        Color.Black.copy(alpha = 0.08f),
                         Color.Transparent
                     )
                 )
@@ -153,9 +157,15 @@ fun AppTopBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center
             ) {
+                // GMC look: the chips sit in one floating glass pill.
                 Row(
+                    modifier = Modifier
+                        // A dark tint keeps the labels readable over a bright hero.
+                        .background(Color(0xFF15100C).copy(alpha = 0.34f), RoundedCornerShape(50))
+                        .gmcGlass(RoundedCornerShape(50), focused = false)
+                        .padding(5.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     navItems.forEachIndexed { index, item ->
                         val itemFocusIndex = if (hasProfile) index + 1 else index
@@ -200,29 +210,22 @@ private fun TopBarNavChip(
 ) {
     val accent = resolveAccentColor(fallback = Color.White)
 
-    val containerColor by animateColorAsState(
-        targetValue = when {
-            isFocused -> Color.White.copy(alpha = 0.2f)
-            isSelected -> Color.White.copy(alpha = 0.1f)
-            else -> Color.Transparent
-        },
-        animationSpec = tween(if (isFocused) AnimationConstants.DURATION_FAST else 0),
-        label = "topbar_chip_bg"
-    )
+    // GMC look: liquid-glass chips — bright glass with a halo on focus, soft glass for the
+    // current page.
     val iconColor by animateColorAsState(
         targetValue = when {
-            isFocused -> Color.White  // focused icon stays white (wins over selected)
-            isSelected -> accent  // selected icon gets accent
-            else -> Color.White.copy(alpha = 0.62f)
+            isFocused -> Color.White
+            isSelected -> Color.White
+            else -> Color.White.copy(alpha = 0.78f)
         },
         animationSpec = tween(if (isFocused) AnimationConstants.DURATION_FAST else 0),
         label = "topbar_icon_color"
     )
     val textColor by animateColorAsState(
         targetValue = when {
-            isFocused -> Color.White  // focused text stays white (wins over selected)
-            isSelected -> accent  // selected text gets accent
-            else -> Color.White.copy(alpha = 0.68f)
+            isFocused -> Color.White
+            isSelected -> Color.White
+            else -> Color.White.copy(alpha = 0.82f)
         },
         animationSpec = tween(if (isFocused) AnimationConstants.DURATION_FAST else 0),
         label = "topbar_text_color"
@@ -232,26 +235,32 @@ private fun TopBarNavChip(
         animationSpec = tween(if (isFocused) 100 else 0),
         label = "topbar_scale"
     )
-    val label = if (item == SidebarItem.TV) {
-        stringResource(R.string.topbar_tv)
-    } else {
-        stringResource(item.labelRes)
+    // While Music holds a song, its chip shows the song and bounces while it plays.
+    val song = if (item == SidebarItem.MUSIC) com.arflix.tv.music.MusicNowPlaying.song.collectAsState().value else null
+    val label = when {
+        song != null -> song.title
+        item == SidebarItem.TV -> stringResource(R.string.topbar_tv)
+        else -> stringResource(item.labelRes)
     }
 
     Row(
         modifier = Modifier
             .testTag("topbar-item-${item.name}")
-            .clip(RoundedCornerShape(16.dp))
-            .background(containerColor)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
             }
-            .padding(horizontal = 14.dp, vertical = 9.dp),
+            .then(
+                if (isFocused || isSelected) Modifier.gmcGlass(RoundedCornerShape(50), focused = isFocused)
+                else Modifier
+            )
+            .padding(horizontal = 16.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Icon(
+        if (song != null) {
+            NowPlayingBars(iconColor, song.isPlaying, Modifier.size(15.dp))
+        } else Icon(
             imageVector = item.icon,
             contentDescription = label,
             tint = iconColor,
@@ -259,6 +268,7 @@ private fun TopBarNavChip(
         )
         Text(
             text = label,
+            modifier = if (song != null) Modifier.widthIn(max = 180.dp) else Modifier,
             fontSize = 14.sp,
             // Keep label metrics stable when selection/focus moves between pages.
             fontWeight = FontWeight.SemiBold,
@@ -283,21 +293,12 @@ private fun TopBarSettingsGear(
 
     val iconColor by animateColorAsState(
         targetValue = when {
-            isFocused -> Color.White  // focused stays white (wins over selected)
-            isSelected -> accent  // selected settings gear gets accent
+            isFocused -> Color.White  // GMC look: white on the focused glass circle
+            isSelected -> Color.White
             else -> Color.White.copy(alpha = 0.5f)
         },
         animationSpec = tween(if (isFocused) AnimationConstants.DURATION_FAST else 0),
         label = "topbar_settings_color"
-    )
-    val containerColor by animateColorAsState(
-        targetValue = when {
-            isFocused -> Color.White.copy(alpha = 0.2f)
-            isSelected -> Color.White.copy(alpha = 0.1f)
-            else -> Color.Transparent
-        },
-        animationSpec = tween(if (isFocused) AnimationConstants.DURATION_FAST else 0),
-        label = "topbar_settings_bg"
     )
     val scale by animateFloatAsState(
         targetValue = if (isFocused) 1.08f else 1f,
@@ -309,8 +310,7 @@ private fun TopBarSettingsGear(
         modifier = Modifier
             .testTag("topbar-item-SETTINGS")
             .size(36.dp)
-            .clip(CircleShape)
-            .background(containerColor)
+            .then(if (isFocused || isSelected) Modifier.gmcGlass(CircleShape, focused = isFocused) else Modifier)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
@@ -349,7 +349,8 @@ private fun TopBarProfileAvatar(
     isFocused: Boolean
 ) {
     val containerColor by animateColorAsState(
-        targetValue = if (isFocused) Color.White.copy(alpha = 0.2f) else Color.Transparent,
+        // A white ring around the avatar: the picture itself stays visible.
+        targetValue = if (isFocused) Color.White else Color.Transparent,
         animationSpec = tween(if (isFocused) AnimationConstants.DURATION_FAST else 0),
         label = "topbar_profile_bg"
     )

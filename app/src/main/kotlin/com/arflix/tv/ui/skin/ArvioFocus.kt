@@ -1,5 +1,6 @@
 package com.arflix.tv.ui.skin
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -12,6 +13,8 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -21,6 +24,8 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.shadow
+import com.arflix.tv.ui.components.GmcLook
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
@@ -32,6 +37,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+
+private val RestScale: State<Float> = object : State<Float> { override val value: Float = 1f }
+private val NoRestBorder: State<Float> = object : State<Float> { override val value: Float = 0f }
 
 @OptIn(ExperimentalFoundationApi::class)
 fun Modifier.arvioFocusable(
@@ -57,38 +65,52 @@ fun Modifier.arvioFocusable(
     onFocusChanged: (Boolean) -> Unit = {},
 ): Modifier = composed {
     val interactionSource = remember { MutableInteractionSource() }
+    // GMC look: a focused card lifts (scale + shadow), with no frame at all.
+    val gmcGlass = com.arflix.tv.ui.components.GmcLook.GlassFocus
+    val gmcFull = com.arflix.tv.ui.components.rememberGmcFullEffects()
     // Allow the user's "Accent Color" setting to override the default
-    val resolvedOutlineColor = LocalAccentColorOverride.current ?: outlineColor
+    val resolvedOutlineColor = if (gmcGlass) Color.White else LocalAccentColorOverride.current ?: outlineColor
     val isPressed by interactionSource.collectIsPressedAsState()
 
     var isFocused by remember { mutableStateOf(false) }
     val visualFocused = isFocusedOverride || (useSystemFocusForVisuals && isFocused)
     val targetScale = when {
         isPressed -> pressedScale
-        visualFocused -> focusedScale
+        visualFocused -> if (gmcGlass) maxOf(focusedScale, GmcLook.FocusScaleSmall) else focusedScale
         else -> 1f
     }
 
     val tokens = ArvioSkin.focus
-    val animatedScale = if (animateFocus) {
-        animateFloatAsState(
-            targetValue = targetScale,
-            animationSpec = tween(durationMillis = 105, easing = tokens.easing),
-            label = "arvio_focus_scale",
-        )
-    } else {
-        androidx.compose.runtime.rememberUpdatedState(targetScale)
+    // A row holds dozens of cards and nearly all of them are never focused. Only once a card
+    // has been focused or pressed does it get an animation (and its coroutine); the rest stay
+    // plain, which keeps composing and scrolling a row cheap.
+    val scaleEngaged = remember { BooleanArray(1) }
+    if (targetScale != 1f) scaleEngaged[0] = true
+    val animatedScale: State<Float> = when {
+        !animateFocus -> androidx.compose.runtime.rememberUpdatedState(targetScale)
+        scaleEngaged[0] -> {
+            val scale = remember { Animatable(1f) }
+            LaunchedEffect(targetScale) {
+                scale.animateTo(targetScale, tween(durationMillis = 105, easing = tokens.easing))
+            }
+            scale.asState()
+        }
+        else -> RestScale
     }
 
     // Focus ownership changes immediately; fading out leaves two highlighted cards.
     val highlightAlpha = if (visualFocused) 1f else 0f
 
     // Subtle luminous edge always visible on cards that opt in (glass morphism).
-    val restBorderAlpha = animateFloatAsState(
-        targetValue = if (showRestBorder && !visualFocused) 0.4f else 0f,
-        animationSpec = tween(durationMillis = 150, easing = tokens.easing),
-        label = "arvio_rest_border",
-    )
+    val restBorderAlpha: State<Float> = if (showRestBorder) {
+        animateFloatAsState(
+            targetValue = if (!visualFocused) 0.4f else 0f,
+            animationSpec = tween(durationMillis = 150, easing = tokens.easing),
+            label = "arvio_rest_border",
+        )
+    } else {
+        NoRestBorder
+    }
 
     val originX = if (visualFocused) focusedTransformOriginX.coerceIn(0f, 1f) else 0.5f
     val focusTransformOrigin = TransformOrigin(originX, 0.5f)
@@ -140,7 +162,11 @@ fun Modifier.arvioFocusable(
             scaleX = scale
             scaleY = scale
             transformOrigin = focusTransformOrigin
-        }
+        }.then(
+            if (gmcGlass && gmcFull && visualFocused && !com.arflix.tv.util.GmcPerf.noShadows) {
+                com.arflix.tv.ui.components.gmcSoftShadowOf(shape, GmcLook.CardShadow)
+            } else Modifier
+        )
     } else {
         Modifier
     }
@@ -155,6 +181,8 @@ fun Modifier.arvioFocusable(
 
             onDrawWithContent {
                 drawContent()
+                // GMC look: the lift and the shadow carry the focus; no frame.
+                if (gmcGlass && highlightAlpha > 0f) return@onDrawWithContent
                 val ringAlpha = if (highlightAlpha > 0f) highlightAlpha else restBorderAlpha.value * 0.5f
                 val ringColor = resolvedOutlineColor.copy(alpha = ringAlpha)
                 when (outline) {

@@ -25,12 +25,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import coil.imageLoader
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -109,6 +112,10 @@ fun MediaCard(
     artworkHeight: Dp? = null,
     /** The artwork fills the height the parent gives the card (a parent that animates the size). */
     fillArtworkHeight: Boolean = false,
+    /** GMC: a fixed width/height ratio (near-square platform tiles), over the landscape/poster one. */
+    aspectRatioOverride: Float? = null,
+    /** GMC: the parent draws the focus (Netflix Home lift); a glass service tile still brightens. */
+    glassFocused: Boolean = false,
 ) {
     // If this is a placeholder card, show skeleton only
     if (item.isPlaceholder) {
@@ -126,7 +133,7 @@ fun MediaCard(
     val visualFocused = isFocusedOverride || isFocused
     val isMobile = LocalDeviceType.current.isTouchDevice()
 
-    val aspectRatio = if (isLandscape) 16f / 9f else 2f / 3f
+    val aspectRatio = aspectRatioOverride ?: if (isLandscape) 16f / 9f else 2f / 3f
     // Landscape cards should prefer wide artwork/backdrops.
     // Poster art is portrait and looks cropped in 16:9 cards, so only use it as fallback.
     // Guard empty/blank URLs — TMDB items with no posterPath AND no backdropPath
@@ -156,9 +163,16 @@ fun MediaCard(
         item.backdrop?.takeIf { it.isNotBlank() && it != item.image }
     } else null
     val isSportsCollectionTile = item.status?.startsWith("collection:sports_collection:") == true
-    val showCollectionTitleOverlay = isCollectionTile && showTitle && !isSportsCollectionTile
+    // GMC look: streaming services show their Projectivy Icon Pack logo, no title.
+    com.arflix.tv.util.GmcPerf.countCard()
+    val gmcServiceIcon = if (!isMobile) GmcLook.serviceIcon(item) else null
+    // A service tile draws its Projectivy logo on glass, never the collection artwork from the row.
+    val cardArtwork = if (gmcServiceIcon != null) null else artworkPainter
+    val showCollectionTitleOverlay = isCollectionTile && showTitle && !isSportsCollectionTile && gmcServiceIcon == null
     val isGenreCollectionTile = item.collectionGroup == CollectionGroupKind.GENRE
-    val rawImageUrl = if (visualFocused && enableFocusedImageSwap) {
+    val rawImageUrl = if (gmcServiceIcon != null) {
+        null
+    } else if (visualFocused && enableFocusedImageSwap) {
         explicitFocusUrl ?: collectionFocusUrl ?: baseImageUrl
     } else {
         baseImageUrl
@@ -170,8 +184,8 @@ fun MediaCard(
     val context = LocalContext.current
     val density = LocalDensity.current
     val overlayBrush: Brush? = null  // Gradient removed per user feedback
-    val imageRequest = remember(rawImageUrl, item.backdrop, width, aspectRatio, isMobile, isChannelLogo, isCollectionTile, artworkPainter != null) {
-        if (rawImageUrl == null || artworkPainter != null) return@remember null
+    val imageRequest = remember(rawImageUrl, item.backdrop, width, aspectRatio, isMobile, isChannelLogo, isCollectionTile, cardArtwork != null) {
+        if (rawImageUrl == null || cardArtwork != null) return@remember null
         val widthPx = with(density) { width.roundToPx() }
         val heightPx = (widthPx / aspectRatio).toInt().coerceAtLeast(1)
         // Collection tiles and channel logos keep their own artwork rules.
@@ -194,7 +208,7 @@ fun MediaCard(
             .allowHardware(true)
             .memoryCacheKey(cacheKey)
             .placeholderMemoryCacheKey(cacheKey)
-            .crossfade(if (isMobile && !isChannelLogo) 250 else 0)
+            .crossfade(if (isMobile && !isChannelLogo) 250 else if (isChannelLogo) 0 else GmcLook.ImageFadeMs)
             .build()
     }
     var channelLogoFailed by remember(imageRequest) { mutableStateOf(false) }
@@ -215,7 +229,7 @@ fun MediaCard(
                 .allowHardware(true)
                 .memoryCacheKey(cacheKey)
                 .placeholderMemoryCacheKey(cacheKey)
-                .crossfade(if (isMobile) 200 else 0)
+                .crossfade(if (isMobile) 200 else GmcLook.ImageFadeMs)
                 .build()
         }
     }
@@ -234,7 +248,8 @@ fun MediaCard(
                     else -> Modifier.aspectRatio(aspectRatio)
                 }),
             shape = shape,
-            backgroundColor = ArvioSkin.colors.surface,
+            // GMC look: service/channel logo tiles are glass, so the ambient background shows through.
+            backgroundColor = if (gmcServiceIcon != null) Color.Transparent else ArvioSkin.colors.surface,
             outlineColor = ArvioSkin.colors.focusOutline,
             outlineWidth = jumpBorderWidth,
             showRestBorder = true,
@@ -253,14 +268,25 @@ fun MediaCard(
         ) { _ ->
             Box(modifier = Modifier.fillMaxSize()) {
                 // Channel logos can be transparent: never leave placeholder text behind them.
-                if (!artworkIsOpaque && artworkPainter == null) Box(
+                if (!artworkIsOpaque && cardArtwork == null) Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .then(if (isChannelLogo) Modifier.background(ArvioSkin.colors.surface)
+                        .then(if (gmcServiceIcon != null) Modifier
+                                  .background(GmcLook.serviceTileTint(isFocused || glassFocused))
+                                  .gmcGlass(shape, focused = isFocused || glassFocused)
+                              else if (isChannelLogo) Modifier.background(ArvioSkin.colors.surface)
                               else Modifier.background(missingArtworkBrush)),
                     contentAlignment = Alignment.Center
                 ) {
-                    if (!isProviderLogo && (!isChannelLogo || imageRequest == null || channelLogoFailed) &&
+                    if (gmcServiceIcon != null) {
+                        Image(
+                            // Decoded once per logo for the whole app, not each time a tile is built.
+                            painter = GmcLook.serviceIconPainter(gmcServiceIcon),
+                            contentDescription = item.title,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxSize().padding(horizontal = width * 0.08f, vertical = 6.dp)
+                        )
+                    } else if (!isProviderLogo && (!isChannelLogo || imageRequest == null || channelLogoFailed) &&
                         !(showCollectionTitleOverlay && item.status?.startsWith("collection:custom_") == true)) {
                         Text(
                             text = item.title,
@@ -272,8 +298,8 @@ fun MediaCard(
                         )
                     }
                 }
-                if (artworkPainter != null) {
-                    Image(artworkPainter, item.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                if (cardArtwork != null) {
+                    Image(cardArtwork, item.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                 } else if (imageRequest != null) {
                     AsyncImage(
                         model = imageRequest,
@@ -510,18 +536,16 @@ fun MediaCard(
             }
         }
 
-        if (showTitle && !showCollectionTitleOverlay) {
+        if (showTitle && !showCollectionTitleOverlay && gmcServiceIcon == null) {
             Spacer(modifier = Modifier.height(ArvioSkin.spacing.x2))
 
             Text(
                 text = item.title,
+                // Phone cards sit on a solid background, so the title needs no shadow.
                 style = if (isMobile) ArvioSkin.typography.cardTitle.copy(
                     fontSize = 14.sp,
-                    shadow = androidx.compose.ui.graphics.Shadow(
-                        color = androidx.compose.ui.graphics.Color.Black,
-                        offset = androidx.compose.ui.geometry.Offset(2f, 2f),
-                        blurRadius = 6f
-                    )
+                    lineHeight = 18.sp,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
                 ) else ArvioSkin.typography.cardTitle.copy(
                     shadow = androidx.compose.ui.graphics.Shadow(
                         color = androidx.compose.ui.graphics.Color.Black,
@@ -554,9 +578,12 @@ fun MediaCard(
                     val year = item.releaseDate?.takeIf { it.isNotBlank() }
                         ?: item.year.takeIf { it.isNotBlank() }
                     val dateLabel = if (isMobile && year != null) formatEpisodeAirDateLabel(year) ?: year else year
-                    if (dateLabel != null) mediaCardSubtitle(typeLabel, dateLabel)
+                    // Rows already say "Movies" or "Shows", so phones show only the date there.
+                    if (dateLabel != null) mobileAwareCardSubtitle(isMobile, typeLabel, dateLabel)
                     else item.subtitle.ifBlank { typeLabel }
                 }
+                val cardRating = rememberMobileCardRating(item, enabled = isMobile)
+                androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = subtitle,
                     style = ArvioSkin.typography.caption.copy(
@@ -569,7 +596,31 @@ fun MediaCard(
                     color = ArvioSkin.colors.textMuted.copy(alpha = 0.85f),
                     maxLines = subtitleMaxLines,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = if (cardRating != null) Modifier.weight(1f, fill = false) else Modifier,
                 )
+                // Phones: the score sits next to the date. An IMDb score carries the IMDb badge;
+                // a TMDB vote (only when IMDb has none) keeps the small gold star.
+                if (cardRating != null && cardRating.isImdb) {
+                    androidx.compose.foundation.layout.Spacer(Modifier.width(6.dp))
+                    androidx.compose.foundation.layout.Box(Modifier.testTag("media_card_rating")) {
+                        ImdbSvgRatingBadge(
+                            rating = cardRating.value,
+                            imageLoader = LocalContext.current.imageLoader,
+                            ratingFontSize = 11,
+                            logoWidth = 22.dp,
+                            logoHeight = 11.dp,
+                        )
+                    }
+                } else if (cardRating != null) {
+                    Text(
+                        text = "  \u2605 ${cardRating.value}",
+                        style = ArvioSkin.typography.caption,
+                        color = androidx.compose.ui.graphics.Color(0xFFF5C518),
+                        maxLines = 1,
+                        modifier = Modifier.testTag("media_card_rating"),
+                    )
+                }
+                }
             }
         }
     }
@@ -584,6 +635,16 @@ fun MediaCard(
  * and left-to-right languages are unaffected.
  */
 internal fun mediaCardSubtitle(typeLabel: String, dateLabel: String): String = "$typeLabel · \u200E$dateLabel"
+
+/** Phones drop the type and keep the quieter date line; TV keeps "{type} · {date}". */
+/** The best score a card already carries (IMDb, else TMDB), as "7.4"; null when it has none. */
+internal fun mobileCardRating(vararg candidates: String?): String? = candidates.asSequence()
+    .mapNotNull { it?.trim()?.substringBefore('/')?.replace(',', '.')?.toFloatOrNull() }
+    .firstOrNull { it > 0f && it <= 10f }
+    ?.let { String.format(java.util.Locale.US, "%.1f", it) }
+
+internal fun mobileAwareCardSubtitle(isMobile: Boolean, typeLabel: String, dateLabel: String): String =
+    if (isMobile) dateLabel else mediaCardSubtitle(typeLabel, dateLabel)
 
 /** Narrower posters show the short Continue Watching badges ("Neu", "25 Min."); the full ones overlap there. */
 private val CONTINUE_WATCHING_FULL_BADGE_MIN_WIDTH = 140.dp
@@ -717,7 +778,7 @@ fun PosterCard(
             .allowHardware(true)
             .memoryCacheKey(cacheKey)
             .placeholderMemoryCacheKey(cacheKey)
-            .crossfade(if (isMobile) 250 else 0)
+            .crossfade(if (isMobile) 250 else GmcLook.ImageFadeMs)
             .build()
     }
 
@@ -920,5 +981,82 @@ fun WatchedBadge(modifier: Modifier = Modifier, size: Dp = 14.dp) {
             tint = ArvioSkin.colors.watchedGreen,
             modifier = Modifier.size(size * (8f / 14f))
         )
+    }
+}
+
+/**
+ * GMC Home (Netflix layout, GMC look): the card of a plain movie / show in a Home row. It
+ * draws exactly what [MediaCard] draws there — artwork, rest edge, clear logo on wide cards,
+ * watched badge — without the focus machinery, badges, titles and the image and collection
+ * paths that card carries for the rest of the app. A row move builds 7-14 of these at once on
+ * a slow box, so each one being cheap is what keeps Up/Down moving (30 Nov perf runs).
+ * Services, channels, collections and Continue Watching keep [MediaCard].
+ */
+@Composable
+internal fun GmcHomeCard(
+    item: MediaItem,
+    isLandscape: Boolean,
+    logoImageUrl: String?,
+    artworkPainter: Painter,
+    onClick: () -> Unit,
+) {
+    com.arflix.tv.util.GmcPerf.countCard()
+    val shape = rememberArvioCardShape(ArvioSkin.radius.md)
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    val logoRequest = remember(logoImageUrl, isLandscape) {
+        if (!isLandscape || logoImageUrl.isNullOrBlank()) return@remember null
+        val logoWidthPx = with(density) { 220.dp.roundToPx() }.coerceAtLeast(1)
+        val logoHeightPx = with(density) { 64.dp.roundToPx() }.coerceAtLeast(1)
+        val cacheKey = "$logoImageUrl|${logoWidthPx}x$logoHeightPx"
+        ImageRequest.Builder(context)
+            .data(logoImageUrl)
+            .size(logoWidthPx, logoHeightPx)
+            .precision(Precision.INEXACT)
+            .allowHardware(true)
+            .memoryCacheKey(cacheKey)
+            .placeholderMemoryCacheKey(cacheKey)
+            .crossfade(GmcLook.ImageFadeMs)
+            .build()
+    }
+    val surface = ArvioSkin.colors.surface
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .clip(shape)
+            .background(surface)
+            .drawWithCache {
+                val outline = shape.createOutline(size, layoutDirection, this)
+                val edge = androidx.compose.ui.graphics.drawscope.Stroke(width = 0.5.dp.toPx())
+                // The rest edge MediaCard's focus surface draws (40% × 50% white).
+                onDrawWithContent {
+                    drawContent()
+                    drawOutline(outline, Color.White.copy(alpha = 0.2f), style = edge)
+                }
+            }
+            .clickable(
+                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                indication = null,
+                role = androidx.compose.ui.semantics.Role.Button,
+                onClick = onClick,
+            )
+    ) {
+        Image(artworkPainter, item.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        if (logoRequest != null) {
+            AsyncImage(
+                model = logoRequest,
+                contentDescription = item.title,
+                contentScale = ContentScale.Fit,
+                alignment = Alignment.BottomStart,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth(0.52f)
+                    .height(48.dp)
+                    .padding(start = 10.dp, bottom = 18.dp)
+            )
+        }
+        if (item.isWatched) {
+            WatchedBadge(Modifier.align(Alignment.BottomEnd).padding(bottom = 6.dp, end = 6.dp))
+        }
     }
 }

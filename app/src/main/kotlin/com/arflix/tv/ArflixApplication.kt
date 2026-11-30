@@ -239,6 +239,8 @@ class ArflixApplication : Application(), Configuration.Provider, ImageLoaderFact
         val isTvDevice = detectDeviceType(this) == DeviceType.TV
         val isLowRamDevice = isLowRamDevice()
         return ImageLoader.Builder(this)
+            // GMC Test: picture loads are measured while "Debug απόδοσης" is on (no cost otherwise).
+            .eventListenerFactory(com.arflix.tv.util.GmcPerf.imageListenerFactory)
             // Use the dedicated Coil HTTP client instead of the main API client.
             // Avoids logging interceptor overhead and connection pool contention.
             .okHttpClient(OkHttpProvider.coilClient)
@@ -268,7 +270,13 @@ class ArflixApplication : Application(), Configuration.Provider, ImageLoaderFact
             .crossfade(false)
             .respectCacheHeaders(false)
             .allowRgb565(true)
-            .bitmapConfig(Bitmap.Config.RGB_565)
+            // Hardware bitmaps: the decoded image lives only on the GPU. A global RGB_565
+            // config silently disabled them for every request (allowHardware(true) has no
+            // effect then), so every new poster or logo was uploaded to the GPU on the
+            // RenderThread during the frame that first drew it: "slow bitmap uploads"
+            // and dropped frames on every row scroll on TV boxes. It also kept a second
+            // copy of each bitmap in the native heap. Requests that read pixels opt out.
+            .bitmapConfig(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Bitmap.Config.HARDWARE else Bitmap.Config.RGB_565)
             // No global placeholder — card composables use their own surface
             // background color as the visual placeholder. A global placeholder
             // causes a dark-rectangle flash behind transparent clearlogo PNGs

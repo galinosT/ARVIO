@@ -1,7 +1,6 @@
 import { loadStored, saveStored } from "./storage";
 
-// "news" and "music" are tabs of the GMC Test app (ARVIO 2.5); listing them keeps a dashboard save
-// from dropping the choice synced from the boxes.
+// "news" is an Android-only tab; listing it keeps a web save from dropping the synced choice.
 export const OPTIONAL_NAVIGATION_SECTIONS = ["search", "watchlist", "tv", "news", "music"] as const;
 export type OptionalNavigationSection = typeof OPTIONAL_NAVIGATION_SECTIONS[number];
 

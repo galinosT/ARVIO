@@ -116,10 +116,11 @@ data class ArvioSkinTokens(
                     x12 = 48.dp,
                     x16 = 64.dp,
                 ),
+                // GMC look (Nov 2026): rounder cards and panels.
                 radius = ArvioRadiusTokens(
-                    sm = 8.dp,
-                    md = 12.dp,
-                    lg = 16.dp,
+                    sm = 10.dp,
+                    md = 16.dp,
+                    lg = 22.dp,
                 ),
                 typography = ArvioTypographyTokens(
                     heroTitle = TextStyle(
