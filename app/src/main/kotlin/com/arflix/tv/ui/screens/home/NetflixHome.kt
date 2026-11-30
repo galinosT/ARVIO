@@ -413,6 +413,7 @@ internal fun NetflixTvHomeRowsLayer(
         val bigCardHeight = (maxHeight * 0.36f).coerceIn(150.dp, 290.dp)
         @OptIn(ExperimentalFoundationApi::class)
         val nextRowPrefetch = remember { NetflixNextRowPrefetchStrategy() }
+        @OptIn(ExperimentalFoundationApi::class)
         val listState = rememberLazyListState(prefetchStrategy = nextRowPrefetch)
         val targetIndex = if (focusState.isHeroFocused) 0 else focusState.currentRowIndex + 1
         val focusedRowId = if (focusState.isHeroFocused) null else categories.getOrNull(focusState.currentRowIndex)?.id
