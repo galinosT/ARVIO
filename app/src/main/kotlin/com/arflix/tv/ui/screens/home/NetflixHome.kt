@@ -2022,11 +2022,18 @@ internal fun netflixShortOverview(overview: String): String {
  */
 @OptIn(ExperimentalFoundationApi::class)
 private class NetflixNextRowPrefetchStrategy : LazyListPrefetchStrategy {
-    private var scheduledIndex = -1
-    private var pendingIndex = -1
-    private var handle: LazyLayoutPrefetchState.PrefetchHandle? = null
+    // Perf (30 Nov, 2.4.85 run): the rows that enter on the next move — the one below the list
+    // and the one above it — are both built ahead while Home rests. Only the row below was, so
+    // every Up move (and a Down move after an Up) built a whole row during the move.
+    private class Slot {
+        var scheduledIndex = -1
+        var pendingIndex = -1
+        var handle: LazyLayoutPrefetchState.PrefetchHandle? = null
+        var finished = false
+    }
+    private val below = Slot()
+    private val above = Slot()
     private var scope: LazyListPrefetchScope? = null
-    private var finished = false
     /** True while Home rows move up or down: building a row then drops frames. */
     var moving: () -> Boolean = { false }
 
@@ -2034,26 +2041,38 @@ private class NetflixNextRowPrefetchStrategy : LazyListPrefetchStrategy {
 
     override fun LazyListPrefetchScope.onVisibleItemsUpdated(layoutInfo: LazyListLayoutInfo) {
         scope = this
-        val next = (layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: return) + 1
-        if (next == scheduledIndex || next >= layoutInfo.totalItemsCount) return
+        val visible = layoutInfo.visibleItemsInfo
+        val next = (visible.lastOrNull()?.index ?: return) + 1
+        val prev = (visible.firstOrNull()?.index ?: return) - 1
+        update(this, below, next.takeIf { it < layoutInfo.totalItemsCount } ?: -1)
+        update(this, above, prev)
+    }
+
+    private fun update(s: LazyListPrefetchScope, slot: Slot, index: Int) {
+        if (index < 0 || index == slot.scheduledIndex) return
         if (moving()) {
-            pendingIndex = next
+            slot.pendingIndex = index
             return
         }
-        schedule(this, next)
+        schedule(s, slot, index)
     }
 
     init { current = java.lang.ref.WeakReference(this) }
 
-    /** Stops a row still being built ahead (a key was pressed); [flush] builds it again. */
+    /** Stops rows still being built ahead (a key was pressed); [flush] builds them again. */
     fun interrupt() {
-        val h = handle ?: return
+        interrupt(below)
+        interrupt(above)
+    }
+
+    private fun interrupt(slot: Slot) {
+        val h = slot.handle ?: return
         // A finished row stays built (cancelling it now would throw it away).
-        if (scheduledIndex < 0 || finished) return
+        if (slot.scheduledIndex < 0 || slot.finished) return
         h.cancel()
-        handle = null
-        pendingIndex = scheduledIndex
-        scheduledIndex = -1
+        slot.handle = null
+        slot.pendingIndex = slot.scheduledIndex
+        slot.scheduledIndex = -1
     }
 
     companion object {
@@ -2061,20 +2080,22 @@ private class NetflixNextRowPrefetchStrategy : LazyListPrefetchStrategy {
         fun onKey() { current?.get()?.interrupt() }
     }
 
-    /** Builds the row that was waiting for the move to end (called when Home has settled). */
+    /** Builds the rows that were waiting for the move to end (called when Home has settled). */
     fun flush() {
-        val target = pendingIndex
         val s = scope ?: return
-        if (target < 0 || target == scheduledIndex) return
-        schedule(s, target)
+        // The row below first: Down is the more common move.
+        for (slot in listOf(below, above)) {
+            val target = slot.pendingIndex
+            if (target >= 0 && target != slot.scheduledIndex) schedule(s, slot, target)
+        }
     }
 
-    private fun schedule(s: LazyListPrefetchScope, index: Int) {
-        handle?.cancel()
-        scheduledIndex = index
-        pendingIndex = -1
-        finished = false
-        handle = with(s) { schedulePrefetch(index) { finished = true } }
+    private fun schedule(s: LazyListPrefetchScope, slot: Slot, index: Int) {
+        slot.handle?.cancel()
+        slot.scheduledIndex = index
+        slot.pendingIndex = -1
+        slot.finished = false
+        slot.handle = with(s) { schedulePrefetch(index) { slot.finished = true } }
     }
 
     override fun NestedPrefetchScope.onNestedPrefetch(firstVisibleItemIndex: Int) = Unit
