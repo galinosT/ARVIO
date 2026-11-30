@@ -447,7 +447,9 @@ internal fun NetflixTvHomeRowsLayer(
         nextRowPrefetch.moving = { verticalAnimation.value }
         LaunchedEffect(verticalAnimating, focusState.currentRowIndex) {
             if (verticalAnimating) return@LaunchedEffect
-            delay((NETFLIX_MOVE_MS + NETFLIX_COLLAPSE_SETTLE_MS + 120).toLong())
+            // Right after the deferred collapse, so the rows are built well before the next
+            // press (2.4.86: at ~1 s between presses they often were not).
+            delay((NETFLIX_COLLAPSE_SETTLE_MS + 60).toLong())
             nextRowPrefetch.flush()
         }
         LaunchedEffect(targetIndex, focusedRowId, focusState.scrollResetRequest) {
@@ -2036,6 +2038,14 @@ private class NetflixNextRowPrefetchStrategy : LazyListPrefetchStrategy {
     private var scope: LazyListPrefetchScope? = null
     /** True while Home rows move up or down: building a row then drops frames. */
     var moving: () -> Boolean = { false }
+    // Perf (30 Nov, 2.4.86 run): a key press counts as a move at once. The focused row grows
+    // before the scroll starts, which changed the visible rows while [moving] was still false
+    // and started building a row inside the move.
+    @Volatile private var keyAtMs = 0L
+    private var lastFirst = -1
+    private var goingDown = true
+    private fun busy(): Boolean = moving() ||
+        android.os.SystemClock.uptimeMillis() - keyAtMs < NETFLIX_MOVE_MS + NETFLIX_COLLAPSE_SETTLE_MS
 
     override fun LazyListPrefetchScope.onScroll(delta: Float, layoutInfo: LazyListLayoutInfo) = Unit
 
@@ -2043,14 +2053,17 @@ private class NetflixNextRowPrefetchStrategy : LazyListPrefetchStrategy {
         scope = this
         val visible = layoutInfo.visibleItemsInfo
         val next = (visible.lastOrNull()?.index ?: return) + 1
-        val prev = (visible.firstOrNull()?.index ?: return) - 1
+        val first = visible.firstOrNull()?.index ?: return
+        if (lastFirst >= 0 && first != lastFirst) goingDown = first > lastFirst
+        lastFirst = first
+        val prev = first - 1
         update(this, below, next.takeIf { it < layoutInfo.totalItemsCount } ?: -1)
         update(this, above, prev)
     }
 
     private fun update(s: LazyListPrefetchScope, slot: Slot, index: Int) {
         if (index < 0 || index == slot.scheduledIndex) return
-        if (moving()) {
+        if (busy()) {
             slot.pendingIndex = index
             return
         }
@@ -2061,6 +2074,7 @@ private class NetflixNextRowPrefetchStrategy : LazyListPrefetchStrategy {
 
     /** Stops rows still being built ahead (a key was pressed); [flush] builds them again. */
     fun interrupt() {
+        keyAtMs = android.os.SystemClock.uptimeMillis()
         interrupt(below)
         interrupt(above)
     }
@@ -2083,8 +2097,8 @@ private class NetflixNextRowPrefetchStrategy : LazyListPrefetchStrategy {
     /** Builds the rows that were waiting for the move to end (called when Home has settled). */
     fun flush() {
         val s = scope ?: return
-        // The row below first: Down is the more common move.
-        for (slot in listOf(below, above)) {
+        // The row in the direction of the last move first: the next move most likely goes on.
+        for (slot in if (goingDown) listOf(below, above) else listOf(above, below)) {
             val target = slot.pendingIndex
             if (target >= 0 && target != slot.scheduledIndex) schedule(s, slot, target)
         }
