@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.asImageBitmap
@@ -529,3 +530,22 @@ object GmcSoftBlur : coil.transform.Transformation {
 /** [gmcSoftShadow] as a plain modifier value, for callers outside this package's imports. */
 fun gmcSoftShadowOf(shape: androidx.compose.ui.graphics.Shape, elevation: androidx.compose.ui.unit.Dp): Modifier =
     Modifier.gmcSoftShadow(shape, elevation)
+
+/** Projectivy logos, decoded once each (they were decoded on the main thread per tile). */
+private object GmcLogoCache {
+    private val map = object : LinkedHashMap<Int, androidx.compose.ui.graphics.ImageBitmap>(32, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, androidx.compose.ui.graphics.ImageBitmap>?): Boolean = size > 40
+    }
+    @Synchronized
+    fun get(context: Context, resId: Int): androidx.compose.ui.graphics.ImageBitmap =
+        map[resId] ?: androidx.compose.ui.graphics.ImageBitmap.Companion.imageResource(context.resources, resId).also { map[resId] = it }
+}
+
+@Composable
+fun GmcLook.serviceIconPainter(resId: Int): androidx.compose.ui.graphics.painter.Painter {
+    val context = LocalContext.current
+    return remember(resId) {
+        androidx.compose.ui.graphics.painter.BitmapPainter(GmcLogoCache.get(context, resId))
+    }
+}
+

@@ -290,6 +290,8 @@ internal fun handleNetflixHomeKey(
     onOpenContextMenu: (MediaItem, Boolean) -> Unit
 ): Boolean? {
     GmcHomeMotion.noteKey(event)
+    // A key press stops a row being built ahead; it is built again once Home settles.
+    if (event.type == KeyEventType.KeyDown) NetflixNextRowPrefetchStrategy.onKey()
     val keyDown = event.type == KeyEventType.KeyDown
     if (keyDown) com.arflix.tv.util.GmcPerf.noteKey(gmcPerfKeyName(event.key))
     val isSelect = event.key == Key.Enter || event.key == Key.DirectionCenter
@@ -420,6 +422,14 @@ internal fun NetflixTvHomeRowsLayer(
         var appliedTarget by remember { mutableIntStateOf(-1) }
         var appliedScrollReset by rememberSaveable { mutableIntStateOf(0) }
         val verticalOffset = remember { Animatable(0f) }
+        // Perf (30 Nov): GMC Home moves rows up/down by sliding the drawn list (graphics layer)
+        // after one scroll to the final place, not by scrolling it on every frame — that
+        // re-measured the rows on every frame of every move. The list is laid out taller than
+        // the screen by [slideRoomPx] above and below, so the rows a slide passes are there.
+        val gmcSlide = GmcLook.LiftRows
+        val slide = remember { Animatable(0f) }
+        val slideRoom = if (gmcSlide) screenHeight * 0.6f else 0.dp
+        val slideRoomPx = with(LocalDensity.current) { slideRoom.roundToPx() }
         val verticalAnimation = remember { mutableStateOf(false) }
         var verticalAnimating by verticalAnimation
         // Perf (30 Nov): the next row is built ahead only once a move has finished and the
@@ -444,9 +454,24 @@ internal fun NetflixTvHomeRowsLayer(
                 listState.scrollBy(-1f)
                 target = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == targetIndex }
             }
-            if (!reset && previousTarget >= 0 && target != null && abs(targetIndex - previousTarget) <= 4 &&
+            // Where the target row is drawn right now (a slide may still be under way).
+            val drawnOffset = target?.let { it.offset + slide.value }
+            if (gmcSlide && !reset && previousTarget >= 0 && drawnOffset != null &&
+                abs(drawnOffset) <= slideRoomPx && !GmcHomeMotion.skipAnimation
+            ) {
+                verticalAnimating = true
+                try {
+                    // Same frame: jump to the final place and draw the list where it was.
+                    slide.snapTo(drawnOffset)
+                    listState.requestScrollToItem(targetIndex, 0)
+                    slide.animateTo(0f, tween(GmcHomeMotion.verticalMs, easing = NetflixMotionEasing))
+                } finally {
+                    verticalAnimating = false
+                }
+            } else if (!reset && previousTarget >= 0 && target != null && abs(targetIndex - previousTarget) <= 4 &&
                 !GmcHomeMotion.skipAnimation
             ) {
+                slide.snapTo(0f)
                 verticalAnimating = true
                 try {
                     verticalOffset.snapTo(target.offset.toFloat())
@@ -458,6 +483,7 @@ internal fun NetflixTvHomeRowsLayer(
                     verticalAnimating = false
                 }
             } else {
+                slide.snapTo(0f)
                 listState.scrollToItem(targetIndex)
             }
         }
@@ -507,8 +533,25 @@ internal fun NetflixTvHomeRowsLayer(
                 state = listState,
                 userScrollEnabled = false,
                 // Lets the last row scroll up to the top like every other row.
-                contentPadding = PaddingValues(top = if (gmcBleed) topInset else 0.dp, bottom = screenHeight),
-                modifier = Modifier.fillMaxSize().testTag("netflix_vertical_rails")
+                contentPadding = PaddingValues(top = (if (gmcBleed) topInset else 0.dp) + slideRoom, bottom = screenHeight),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(if (gmcSlide) Modifier
+                        .layout { measurable, constraints ->
+                            // Taller than the screen by the slide room above and below, placed so
+                            // the content start stays at the top of the screen.
+                            val room = slideRoomPx
+                            val placeable = measurable.measure(
+                                constraints.copy(
+                                    minHeight = constraints.maxHeight + room * 2,
+                                    maxHeight = constraints.maxHeight + room * 2
+                                )
+                            )
+                            layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(0, -room) }
+                        }
+                        .graphicsLayer { translationY = slide.value }
+                    else Modifier)
+                    .testTag("netflix_vertical_rails")
             ) {
                 // Stays item 0 even when hidden, so row N remains list index N + 1.
                 item(key = "netflix_billboard", contentType = "netflix_billboard") {
@@ -1056,7 +1099,9 @@ private fun NetflixContentRow(
     // Prefetching this row from the vertical list also builds its first cards.
     @OptIn(ExperimentalFoundationApi::class)
     val rowState = rememberLazyListState(
-        prefetchStrategy = remember { LazyListPrefetchStrategy(nestedPrefetchItemCount = 3) }
+        // Perf (30 Nov): a row built ahead composes its first 2 cards, not 3 — a shorter job
+        // for the main thread; the rest compose as the row comes into view.
+        prefetchStrategy = remember { LazyListPrefetchStrategy(nestedPrefetchItemCount = 2) }
     )
     val items = remember(category.items) {
         if (category.items.isEmpty()) {
@@ -1599,6 +1644,15 @@ internal fun rememberNetflixArtwork(
     val context = LocalContext.current
     val density = LocalDensity.current
     val raw = if (landscape) netflixWideArt(item, watching) ?: item.image else item.image
+    if (GmcLook.LiftRows) {
+        // Perf (30 Nov): GMC cards keep one picture (no poster↔backdrop morph), so a card needs
+        // only its painter — not two states, an animation and a coroutine each time it is built.
+        if (raw.isBlank()) return remember { androidx.compose.ui.graphics.painter.ColorPainter(Color.Transparent) }
+        val liftRequest = remember(raw, width, height, density, context, landscape) {
+            netflixArtworkRequest(context, density, item, raw, landscape, width, height)
+        }
+        return rememberAsyncImagePainter(liftRequest, imageLoader = imageLoader)
+    }
     var poster by remember(homeRowItemKey(item)) { mutableStateOf<Painter?>(null) }
     var backdrop by remember(homeRowItemKey(item)) { mutableStateOf<Painter?>(null) }
     if (raw.isBlank()) {
@@ -1941,6 +1995,7 @@ private class NetflixNextRowPrefetchStrategy : LazyListPrefetchStrategy {
     private var pendingIndex = -1
     private var handle: LazyLayoutPrefetchState.PrefetchHandle? = null
     private var scope: LazyListPrefetchScope? = null
+    private var finished = false
     /** True while Home rows move up or down: building a row then drops frames. */
     var moving: () -> Boolean = { false }
 
@@ -1957,6 +2012,24 @@ private class NetflixNextRowPrefetchStrategy : LazyListPrefetchStrategy {
         schedule(this, next)
     }
 
+    init { current = java.lang.ref.WeakReference(this) }
+
+    /** Stops a row still being built ahead (a key was pressed); [flush] builds it again. */
+    fun interrupt() {
+        val h = handle ?: return
+        // A finished row stays built (cancelling it now would throw it away).
+        if (scheduledIndex < 0 || finished) return
+        h.cancel()
+        handle = null
+        pendingIndex = scheduledIndex
+        scheduledIndex = -1
+    }
+
+    companion object {
+        @Volatile private var current: java.lang.ref.WeakReference<NetflixNextRowPrefetchStrategy>? = null
+        fun onKey() { current?.get()?.interrupt() }
+    }
+
     /** Builds the row that was waiting for the move to end (called when Home has settled). */
     fun flush() {
         val target = pendingIndex
@@ -1969,7 +2042,8 @@ private class NetflixNextRowPrefetchStrategy : LazyListPrefetchStrategy {
         handle?.cancel()
         scheduledIndex = index
         pendingIndex = -1
-        handle = with(s) { schedulePrefetch(index) }
+        finished = false
+        handle = with(s) { schedulePrefetch(index) { finished = true } }
     }
 
     override fun NestedPrefetchScope.onNestedPrefetch(firstVisibleItemIndex: Int) = Unit

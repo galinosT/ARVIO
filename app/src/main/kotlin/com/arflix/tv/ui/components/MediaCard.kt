@@ -278,7 +278,8 @@ fun MediaCard(
                 ) {
                     if (gmcServiceIcon != null) {
                         Image(
-                            painter = androidx.compose.ui.res.painterResource(gmcServiceIcon),
+                            // Decoded once per logo for the whole app, not each time a tile is built.
+                            painter = GmcLook.serviceIconPainter(gmcServiceIcon),
                             contentDescription = item.title,
                             contentScale = ContentScale.Fit,
                             modifier = Modifier.fillMaxSize().padding(horizontal = width * 0.08f, vertical = 6.dp)
