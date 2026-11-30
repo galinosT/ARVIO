@@ -403,6 +403,11 @@ internal fun NetflixTvHomeRowsLayer(
     // and each row read it in their own scopes, each row only through derived values about
     // itself, so a move recomposes the row left and the row entered, not every row on screen.
     val netflixState = rememberUpdatedState(netflix)
+    // Perf (30 Nov, measured in 2.4.82): Home hands this layer a new click lambda on every
+    // move, and passing it on made every row on screen recompose with every move. The rows
+    // get one lambda for the life of the layer that calls the latest one.
+    val latestItemClick = rememberUpdatedState(onItemClick)
+    val stableItemClick: (MediaItem) -> Unit = remember { { item -> latestItemClick.value(item) } }
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         // GMC look: the title in view tints the whole screen behind the rows.
         if (GmcLook.LiftRows) GmcHomeAmbient(categories, focusState, netflixState)
@@ -642,7 +647,7 @@ internal fun NetflixTvHomeRowsLayer(
                                 onViewAll = onRowViewAll,
                                 focusedItemIndex = focusedItemIndex,
                                 isFastScrolling = false,
-                                onItemClick = onItemClick,
+                                onItemClick = stableItemClick,
                                 onItemFocused = { _, _ -> }
                             )
                         }
@@ -681,7 +686,7 @@ internal fun NetflixTvHomeRowsLayer(
                             trailerVolume = rowTrailerVolume,
                             onLoadMore = onRowLoadMore,
                             onViewAll = onRowViewAll,
-                            onItemClick = onItemClick
+                            onItemClick = stableItemClick
                         )
                     }
                 }

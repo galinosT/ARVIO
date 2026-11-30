@@ -129,7 +129,8 @@ object GmcPerf {
                 val a = p[i]; val b = cur[i]
                 when {
                     a === b -> null
-                    a == b -> if (a is Number || a is Boolean || a is String || a is Enum<*>) null else names[i] + "~"
+                    a == b -> if (a is Number || a is Boolean || a is String || a is Enum<*> ||
+                        a!!.javaClass.name.startsWith("androidx.compose.ui.unit.")) null else names[i] + "~"
                     else -> names[i]
                 }
             }
