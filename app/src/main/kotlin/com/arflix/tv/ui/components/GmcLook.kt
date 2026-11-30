@@ -110,7 +110,7 @@ object GmcLook {
      * (Coil only fades a load that did not come from the memory cache, so a picture already in
      * memory still shows at once).
      */
-    const val ImageFadeMs = 180
+    val ImageFadeMs: Int get() = if (com.arflix.tv.util.GmcPerf.noFade) 0 else 180
 
     /** The ambient background follows the focused title only after focus rests this long. */
     const val AmbientSettleMs = 200L
@@ -180,6 +180,20 @@ fun Modifier.gmcGlass(
     shape: androidx.compose.ui.graphics.Shape,
     focused: Boolean,
     primary: Boolean = false,
+): Modifier = if (com.arflix.tv.util.GmcPerf.noGlass) {
+    // Perf experiment: a flat fill instead of the painted glass (no path clips, no gradients).
+    this.background(Color.White.copy(alpha = if (primary) 0.95f else if (focused) 0.30f else 0.08f), shape)
+} else if (com.arflix.tv.util.GmcPerf.noShadows) {
+    this.gmcGlassPainted(shape, focused, primary, drop = false)
+} else {
+    this.gmcGlassPainted(shape, focused, primary, drop = true)
+}
+
+private fun Modifier.gmcGlassPainted(
+    shape: androidx.compose.ui.graphics.Shape,
+    focused: Boolean,
+    primary: Boolean,
+    drop: Boolean,
 ): Modifier = this.drawWithCache {
     val outline = shape.createOutline(size, layoutDirection, this)
     val path = androidx.compose.ui.graphics.Path().apply { addOutline(outline) }
@@ -216,15 +230,15 @@ fun Modifier.gmcGlass(
         1f to Color(0xFFFF8CDC).copy(alpha = fringeAlpha)
     )
     val stroke = (if (focused) 1.5.dp else 1.dp).toPx()
-    val drop = 4.dp.toPx()
+    val dropPx = 4.dp.toPx()
     onDrawBehind {
         // Shadow only outside the shape: the glass is see-through. No outer halo on focus — the
         // brighter glass and its single rim carry the focus (one outline, not two).
-        clipPath(path, clipOp = androidx.compose.ui.graphics.ClipOp.Difference) {
-            translate(top = drop) {
+        if (drop) clipPath(path, clipOp = androidx.compose.ui.graphics.ClipOp.Difference) {
+            translate(top = dropPx) {
                 drawPath(path, Color.Black.copy(alpha = 0.16f))
-                drawPath(path, Color.Black.copy(alpha = 0.08f), style = Stroke(width = drop * 2f))
-                drawPath(path, Color.Black.copy(alpha = 0.04f), style = Stroke(width = drop * 4f))
+                drawPath(path, Color.Black.copy(alpha = 0.08f), style = Stroke(width = dropPx * 2f))
+                drawPath(path, Color.Black.copy(alpha = 0.04f), style = Stroke(width = dropPx * 4f))
             }
         }
         clipPath(path) {
@@ -267,7 +281,15 @@ fun GmcAmbientBackdrop(imageUrl: String?, modifier: Modifier = Modifier) {
     var shown by remember { mutableStateOf(requested) }
     androidx.compose.runtime.LaunchedEffect(requested) {
         if (shown != null && requested != shown) kotlinx.coroutines.delay(GmcLook.AmbientSettleMs)
+        if (shown != requested) com.arflix.tv.util.GmcPerf.event("ambient change")
         shown = requested
+    }
+    if (com.arflix.tv.util.GmcPerf.noAmbient) {
+        // Perf experiment: no picture behind the rows, only the dark base and its gradient.
+        Box(modifier.fillMaxSize().background(Brush.verticalGradient(
+            0f to Color(0xFF1A1C22), 1f to Color(0xFF0E0F12)
+        )))
+        return
     }
     Box(modifier.fillMaxSize().background(Color(0xFF0E0F12))) {
         val layer: @Composable (String?) -> Unit = { target ->

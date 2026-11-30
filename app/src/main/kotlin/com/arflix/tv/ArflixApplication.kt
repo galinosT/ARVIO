@@ -239,6 +239,8 @@ class ArflixApplication : Application(), Configuration.Provider, ImageLoaderFact
         val isTvDevice = detectDeviceType(this) == DeviceType.TV
         val isLowRamDevice = isLowRamDevice()
         return ImageLoader.Builder(this)
+            // GMC Test: picture loads are measured while "Debug απόδοσης" is on (no cost otherwise).
+            .eventListenerFactory(com.arflix.tv.util.GmcPerf.imageListenerFactory)
             // Use the dedicated Coil HTTP client instead of the main API client.
             // Avoids logging interceptor overhead and connection pool contention.
             .okHttpClient(OkHttpProvider.coilClient)

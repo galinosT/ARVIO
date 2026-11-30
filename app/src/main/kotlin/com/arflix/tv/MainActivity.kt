@@ -556,6 +556,13 @@ class MainActivity : ComponentActivity() {
         } else {
             hasHandledFirstResume = true
         }
+        // GMC Test: "Debug απόδοσης" measures frames only while the app is on screen.
+        com.arflix.tv.util.GmcPerf.attach(this)
+    }
+
+    override fun onPause() {
+        com.arflix.tv.util.GmcPerf.detach()
+        super.onPause()
     }
 
     override fun onNewIntent(intent: android.content.Intent) {

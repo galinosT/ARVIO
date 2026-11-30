@@ -162,6 +162,7 @@ fun MediaCard(
     } else null
     val isSportsCollectionTile = item.status?.startsWith("collection:sports_collection:") == true
     // GMC look: streaming services show their Projectivy Icon Pack logo, no title.
+    com.arflix.tv.util.GmcPerf.countCard()
     val gmcServiceIcon = if (!isMobile) GmcLook.serviceIcon(item) else null
     // A service tile draws its Projectivy logo on glass, never the collection artwork from the row.
     val cardArtwork = if (gmcServiceIcon != null) null else artworkPainter

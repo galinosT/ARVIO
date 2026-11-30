@@ -290,6 +290,7 @@ internal fun handleNetflixHomeKey(
 ): Boolean? {
     GmcHomeMotion.noteKey(event)
     val keyDown = event.type == KeyEventType.KeyDown
+    if (keyDown) com.arflix.tv.util.GmcPerf.noteKey(gmcPerfKeyName(event.key))
     val isSelect = event.key == Key.Enter || event.key == Key.DirectionCenter
     val isBack = event.key == Key.Back || event.key == Key.Escape
     val now = SystemClock.elapsedRealtime()
@@ -388,6 +389,8 @@ internal fun NetflixTvHomeRowsLayer(
 ) {
     val gmcContext = LocalContext.current
     remember { GmcHomeMotion.load(gmcContext) }
+    com.arflix.tv.util.GmcPerf.countLayer()
+    GmcPerfHomeMoves(categories, focusState)
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         // GMC look: the title in view tints the whole screen behind the rows.
         val gmcAmbientItem = if (focusState.isHeroFocused || focusState.isSidebarFocused) {
@@ -626,6 +629,7 @@ internal fun NetflixTvHomeRowsLayer(
                 )
             }
         }
+        GmcPerfOverlay(Modifier.align(Alignment.BottomEnd).padding(12.dp))
     }
 }
 
@@ -1035,6 +1039,7 @@ private fun NetflixContentRow(
     onViewAll: () -> Unit,
     onItemClick: (MediaItem) -> Unit
 ) {
+    com.arflix.tv.util.GmcPerf.countRow()
     val isContinueWatching = category.id == "continue_watching"
     val isRanked = isRankedHomeRow(category)
     // Prefetching this row from the vertical list also builds its first cards.
@@ -1237,7 +1242,7 @@ private fun NetflixContentRow(
                             scaleX = gmcScale.value
                             scaleY = gmcScale.value
                         }
-                        .then(if (gmcFocused && gmcFull && !gmcServiceTile) Modifier.shadow(GmcLook.CardShadow + 4.dp, gmcCardShape, clip = false) else Modifier)
+                        .then(if (gmcFocused && gmcFull && !gmcServiceTile && !com.arflix.tv.util.GmcPerf.noShadows) Modifier.shadow(GmcLook.CardShadow + 4.dp, gmcCardShape, clip = false) else Modifier)
                         .testTag("netflix_morph_${item.mediaType}_${item.id}")
                 ) {
                     // The morph size is applied at layout time: the cards get their target
@@ -1955,3 +1960,83 @@ private fun Modifier.netflixFocusRing(): Modifier = drawWithContent {
         style = androidx.compose.ui.graphics.drawscope.Stroke(stroke)
     )
 }
+
+// ---- GMC Test: "Debug απόδοσης" — Home moves for GmcPerf -----------------------------------
+
+internal fun gmcPerfKeyName(key: Key): String = when (key) {
+    Key.DirectionDown -> "↓"
+    Key.DirectionUp -> "↑"
+    Key.DirectionLeft -> "←"
+    Key.DirectionRight -> "→"
+    Key.Back, Key.Escape -> "back"
+    Key.Enter, Key.DirectionCenter -> "ok"
+    else -> "key"
+}
+
+/** What kind of row this is, for grouping moves: the troubleshooting wants collections apart. */
+internal fun gmcPerfRowKind(category: Category?): String {
+    if (category == null) return "?"
+    if (category.id == "continue_watching") return "continue"
+    val items = category.items
+    if (items.any { GmcLook.serviceIcon(it) != null }) return "services"
+    if (items.any { it.status?.startsWith("collection:") == true }) return "collections"
+    if (items.any { it.status?.startsWith("iptv:") == true }) return "live-tv"
+    return "titles"
+}
+
+/** Reports every focus move on Home (row, card, hero, top bar) to GmcPerf while it is on. */
+@Composable
+private fun GmcPerfHomeMoves(categories: List<Category>, focusState: HomeFocusState) {
+    if (!com.arflix.tv.util.GmcPerf.enabled) return
+    val latestCategories = androidx.compose.runtime.rememberUpdatedState(categories)
+    LaunchedEffect(focusState) {
+        data class Spot(val bar: Boolean, val hero: Boolean, val row: Int, val item: Int)
+        var previous: Spot? = null
+        androidx.compose.runtime.snapshotFlow {
+            Spot(focusState.isSidebarFocused, focusState.isHeroFocused, focusState.currentRowIndex, focusState.currentItemIndex)
+        }.collect { spot ->
+            val before = previous
+            previous = spot
+            if (before == null) return@collect
+            val rows = latestCategories.value
+            fun rowName(index: Int): String {
+                val row = rows.getOrNull(index) ?: return "?"
+                return "\"${row.title.take(28)}\" (${gmcPerfRowKind(row)}, ${navigableHomeItems(row.items).size})"
+            }
+            val (kind, label) = when {
+                spot.bar && !before.bar -> "→topbar" to ""
+                !spot.bar && before.bar -> (if (spot.hero) "topbar→hero" else "topbar→row") to ""
+                spot.bar -> "topbar move" to ""
+                spot.hero && !before.hero -> "row→hero" to rowName(before.row)
+                !spot.hero && before.hero -> "hero→row ${gmcPerfRowKind(rows.getOrNull(spot.row))}" to rowName(spot.row)
+                spot.hero -> "hero button" to ""
+                spot.row != before.row -> {
+                    val from = gmcPerfRowKind(rows.getOrNull(before.row))
+                    val to = gmcPerfRowKind(rows.getOrNull(spot.row))
+                    "row $from→$to" to "${rowName(before.row)} → ${rowName(spot.row)}"
+                }
+                spot.item != before.item -> "card in ${gmcPerfRowKind(rows.getOrNull(spot.row))}" to
+                    "${rowName(spot.row)} #${before.item}→#${spot.item}"
+                else -> return@collect
+            }
+            com.arflix.tv.util.GmcPerf.move(kind, label)
+        }
+    }
+}
+
+/** The last move's numbers, small at the bottom right, while "Debug απόδοσης" is on. */
+@Composable
+internal fun GmcPerfOverlay(modifier: Modifier = Modifier) {
+    if (!com.arflix.tv.util.GmcPerf.enabled) return
+    val line = com.arflix.tv.util.GmcPerf.lastLine ?: return
+    Text(
+        text = line + if (com.arflix.tv.util.GmcPerf.experiment != com.arflix.tv.util.GmcPerf.Experiment.NONE)
+            " · " + com.arflix.tv.util.GmcPerf.experiment.label else "",
+        color = Color.White,
+        fontSize = 11.sp,
+        modifier = modifier
+            .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(6.dp))
+            .padding(horizontal = 8.dp, vertical = 4.dp)
+    )
+}
+

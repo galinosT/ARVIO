@@ -57,11 +57,18 @@ internal val GMC_CLAUDE_ROWS = listOf(160, 161, 162, 169, 163)
 internal const val GMC_ACCOUNTS_EXPORT_INDEX = 22
 
 /** In Settings → Interface, after the Netflix-style Home switch. */
-internal val GMC_HOME_ROWS = listOf(170, 165, 166, 167, 168)
+internal val GMC_HOME_ROWS = listOf(170, 171, 172, 165, 166, 167, 168)
 
 private const val TITLE_EFFECTS = "Εφέ εμφάνισης (GMC)"
 private const val DESC_EFFECTS =
     "Πλήρη: σκιές, λάμψη και ομαλές μεταβάσεις στο φόντο. Ελαφριά: η ίδια εμφάνιση χωρίς τα βαριά εφέ, για αδύναμα κουτιά. Αυτόματα: ανάλογα με τη μνήμη του κουτιού. Μόνο σε αυτή τη συσκευή."
+
+private const val TITLE_PERF = "Debug απόδοσης (GMC Test)"
+private const val DESC_PERF =
+    "Μετρά κάθε καρέ και κάθε κίνηση στην αρχική και τα στέλνει στον server μνήμης. Δείχνει μικρή ένδειξη κάτω δεξιά. Μόνο για διερεύνηση."
+private const val TITLE_EXPERIMENT = "Πείραμα απόδοσης (GMC Test)"
+private const val DESC_EXPERIMENT =
+    "Κλείνει ένα εφέ κάθε φορά (φόντο, σκιές, γυαλί, fade εικόνων ή όλα), για σύγκριση με το Debug απόδοσης. Μόνο σε αυτή τη συσκευή."
 
 private const val TITLE_SNAPPY = "Γρήγορες κινήσεις στην αρχική (GMC)"
 private const val DESC_SNAPPY =
@@ -123,6 +130,25 @@ internal fun onGmcClaudeRowClick(context: Context, index: Int) {
         163, 164 -> onGmcExtraRowClick(index)
         170 -> {
             com.arflix.tv.ui.components.GmcLook.cycle(context)
+            revision++
+        }
+        171 -> {
+            val perf = com.arflix.tv.util.GmcPerf
+            perf.load(context)
+            val on = !perf.enabled
+            if (on && com.arflix.tv.ui.screens.player.subtitles.GmcSubtitleMemory.config(context) == null) {
+                gmcToast(context, "Χρειάζεται ο server μνήμης υποτίτλων (διεύθυνση και κλειδί)")
+                return
+            }
+            perf.setEnabled(context, on)
+            val activity = context.findGmcActivity()
+            if (activity != null) {
+                if (on) perf.attach(activity) else perf.detach()
+            }
+            revision++
+        }
+        172 -> {
+            com.arflix.tv.util.GmcPerf.cycleExperiment(context)
             revision++
         }
         165 -> {
@@ -223,6 +249,29 @@ internal fun GmcClaudeTvRow(index: Int, isFocused: Boolean, modifier: Modifier) 
             },
             isFocused = isFocused,
             onClick = { onGmcClaudeRowClick(context, 170) },
+            modifier = modifier,
+        )
+        171 -> SettingsToggleRow(
+            title = TITLE_PERF,
+            subtitle = DESC_PERF,
+            isEnabled = remember(revision) {
+                com.arflix.tv.util.GmcPerf.load(context)
+                com.arflix.tv.util.GmcPerf.enabled
+            },
+            isFocused = isFocused,
+            onToggle = { onGmcClaudeRowClick(context, 171) },
+            modifier = modifier,
+        )
+        172 -> SettingsRow(
+            icon = Icons.Default.AutoAwesome,
+            title = TITLE_EXPERIMENT,
+            subtitle = DESC_EXPERIMENT,
+            value = remember(revision, com.arflix.tv.util.GmcPerf.experiment) {
+                com.arflix.tv.util.GmcPerf.load(context)
+                com.arflix.tv.util.GmcPerf.experiment.label
+            },
+            isFocused = isFocused,
+            onClick = { onGmcClaudeRowClick(context, 172) },
             modifier = modifier,
         )
         165 -> SettingsToggleRow(
@@ -438,4 +487,10 @@ private fun GmcStatsDialogHost() {
             }
         }
     }
+}
+
+private tailrec fun Context.findGmcActivity(): android.app.Activity? = when (this) {
+    is android.app.Activity -> this
+    is android.content.ContextWrapper -> baseContext.findGmcActivity()
+    else -> null
 }

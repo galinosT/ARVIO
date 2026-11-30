@@ -1136,6 +1136,7 @@ fun HomeScreen(
             }.filter { kidsFilterState.allows(it) && homeRowItemKey(it) != homeRowItemKey(current) }
             if (candidates.isEmpty()) continue
             val next = chooseNetflixBillboard(candidates, NetflixBillboardHistory.read(context, currentProfile?.id))
+            com.arflix.tv.util.GmcPerf.event("hero rotate")
             val art = (next.backdrop ?: next.image).takeIf { it.isNotBlank() }
             if (art != null) {
                 val metrics = context.resources.displayMetrics
