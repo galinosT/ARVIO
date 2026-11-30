@@ -134,6 +134,7 @@ import com.arflix.tv.ui.components.CardClearLogo
 import com.arflix.tv.ui.components.TrailerPlayer
 import com.arflix.tv.ui.components.WatchedBadge
 import com.arflix.tv.ui.components.MediaCard
+import com.arflix.tv.ui.components.GmcHomeCard
 import com.arflix.tv.ui.components.rememberCatalogueRowLayoutMode
 import com.arflix.tv.ui.components.timeRemainingBadgeLabel
 import com.arflix.tv.ui.theme.ArflixTypography
@@ -610,7 +611,8 @@ internal fun NetflixTvHomeRowsLayer(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(if (category.isPortrait(rowUsePosterCards)) 245.dp else 202.dp)
-                                .clipToBounds()
+                                // GMC look: the lifted tile and its glow reach past the row.
+                                .then(if (GmcLook.LiftRows) Modifier else Modifier.clipToBounds())
                         ) {
                             ContentRow(
                                 category = category,
@@ -1352,6 +1354,15 @@ private fun NetflixContentRow(
                                 enableSystemFocus = false,
                                 artworkPainter = artwork,
                                 fillArtworkHeight = true,
+                                onClick = onClick
+                            )
+                            // GMC look: plain movies / shows get the light Home card.
+                            gmcLift && artwork != null && !gmcServiceTile && !isContinueWatching &&
+                                item.status?.startsWith("collection:") != true && !item.isIptvChannel() -> GmcHomeCard(
+                                item = item,
+                                isLandscape = !restingPoster,
+                                logoImageUrl = cardLogoUrls["${item.mediaType}_${item.id}"],
+                                artworkPainter = artwork,
                                 onClick = onClick
                             )
                             else -> MediaCard(

@@ -94,6 +94,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.scale
 import androidx.compose.foundation.focusable
 import androidx.compose.ui.focus.FocusRequester
@@ -4542,7 +4545,15 @@ internal fun ContentRow(
         }
 
         // Cards row - clipped to hide previous items when scrolling
-        val clipModifier = if (isContinueWatching) Modifier else Modifier.clipToBounds()
+        // GMC look: clip only at the left/right edges, so a lifted tile and its glow are not cut
+        // off at the top and bottom of the row.
+        val gmcRoom = com.arflix.tv.ui.components.GmcLook.LiftRows
+        val clipModifier = if (isContinueWatching) Modifier
+            else if (gmcRoom) Modifier.drawWithContent {
+                val room = com.arflix.tv.ui.components.GmcLook.RailShadowRoom.toPx() * 2
+                clipRect(top = -room, bottom = size.height + room) { this@drawWithContent.drawContent() }
+            }
+            else Modifier.clipToBounds()
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -4552,12 +4563,22 @@ internal fun ContentRow(
             LazyRow(
                 state = rowState,
                 modifier = Modifier.testTag("home_rail_${category.id}")
-                    .arvioDpadFocusGroup(enableFocusRestorer = false),
+                    .arvioDpadFocusGroup(enableFocusRestorer = false)
+                    .then(if (gmcRoom) Modifier.layout { measurable, constraints ->
+                        // The rail (which clips at its own bounds) reaches RailShadowRoom above and
+                        // below the row, but keeps its old place and height in the column.
+                        val room = com.arflix.tv.ui.components.GmcLook.RailShadowRoom.roundToPx()
+                        val placeable = measurable.measure(constraints.copy(
+                            maxHeight = if (constraints.hasBoundedHeight) constraints.maxHeight + 2 * room else constraints.maxHeight))
+                        layout(placeable.width, (placeable.height - 2 * room).coerceAtLeast(0)) {
+                            placeable.place(0, -room)
+                        }
+                    } else Modifier),
                 contentPadding = PaddingValues(
                     start = startPadding,
                     end = railEndPadding,
-                    top = 8.dp,
-                    bottom = 8.dp
+                    top = 8.dp + if (gmcRoom) com.arflix.tv.ui.components.GmcLook.RailShadowRoom else 0.dp,
+                    bottom = 8.dp + if (gmcRoom) com.arflix.tv.ui.components.GmcLook.RailShadowRoom else 0.dp
                 ),
                 horizontalArrangement = Arrangement.spacedBy(itemSpacing),
                 userScrollEnabled = false

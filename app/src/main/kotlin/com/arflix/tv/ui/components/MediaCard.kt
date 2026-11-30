@@ -25,6 +25,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -979,5 +981,82 @@ fun WatchedBadge(modifier: Modifier = Modifier, size: Dp = 14.dp) {
             tint = ArvioSkin.colors.watchedGreen,
             modifier = Modifier.size(size * (8f / 14f))
         )
+    }
+}
+
+/**
+ * GMC Home (Netflix layout, GMC look): the card of a plain movie / show in a Home row. It
+ * draws exactly what [MediaCard] draws there — artwork, rest edge, clear logo on wide cards,
+ * watched badge — without the focus machinery, badges, titles and the image and collection
+ * paths that card carries for the rest of the app. A row move builds 7-14 of these at once on
+ * a slow box, so each one being cheap is what keeps Up/Down moving (30 Nov perf runs).
+ * Services, channels, collections and Continue Watching keep [MediaCard].
+ */
+@Composable
+internal fun GmcHomeCard(
+    item: MediaItem,
+    isLandscape: Boolean,
+    logoImageUrl: String?,
+    artworkPainter: Painter,
+    onClick: () -> Unit,
+) {
+    com.arflix.tv.util.GmcPerf.countCard()
+    val shape = rememberArvioCardShape(ArvioSkin.radius.md)
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    val logoRequest = remember(logoImageUrl, isLandscape) {
+        if (!isLandscape || logoImageUrl.isNullOrBlank()) return@remember null
+        val logoWidthPx = with(density) { 220.dp.roundToPx() }.coerceAtLeast(1)
+        val logoHeightPx = with(density) { 64.dp.roundToPx() }.coerceAtLeast(1)
+        val cacheKey = "$logoImageUrl|${logoWidthPx}x$logoHeightPx"
+        ImageRequest.Builder(context)
+            .data(logoImageUrl)
+            .size(logoWidthPx, logoHeightPx)
+            .precision(Precision.INEXACT)
+            .allowHardware(true)
+            .memoryCacheKey(cacheKey)
+            .placeholderMemoryCacheKey(cacheKey)
+            .crossfade(GmcLook.ImageFadeMs)
+            .build()
+    }
+    val surface = ArvioSkin.colors.surface
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .clip(shape)
+            .background(surface)
+            .drawWithCache {
+                val outline = shape.createOutline(size, layoutDirection, this)
+                val edge = androidx.compose.ui.graphics.drawscope.Stroke(width = 0.5.dp.toPx())
+                // The rest edge MediaCard's focus surface draws (40% × 50% white).
+                onDrawWithContent {
+                    drawContent()
+                    drawOutline(outline, Color.White.copy(alpha = 0.2f), style = edge)
+                }
+            }
+            .clickable(
+                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                indication = null,
+                role = androidx.compose.ui.semantics.Role.Button,
+                onClick = onClick,
+            )
+    ) {
+        Image(artworkPainter, item.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        if (logoRequest != null) {
+            AsyncImage(
+                model = logoRequest,
+                contentDescription = item.title,
+                contentScale = ContentScale.Fit,
+                alignment = Alignment.BottomStart,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth(0.52f)
+                    .height(48.dp)
+                    .padding(start = 10.dp, bottom = 18.dp)
+            )
+        }
+        if (item.isWatched) {
+            WatchedBadge(Modifier.align(Alignment.BottomEnd).padding(bottom = 6.dp, end = 6.dp))
+        }
     }
 }
