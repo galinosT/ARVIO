@@ -51,7 +51,7 @@ object GmcPerf {
     private const val SETTLE_NS = 200_000_000L
     private const val LONG_MESSAGE_MS = 24
     private const val MAX_FRAMES = 4_000
-    private const val REPORT_LINES = 30
+    private const val REPORT_LINES = 20
     private const val REPORT_AFTER_MS = 60_000L
     private const val MAX_TRACE_CHARS = 19_000
 
@@ -122,7 +122,7 @@ object GmcPerf {
         val gpuMs: Float, val deadlineMs: Float, val firstFrame: Boolean,
     )
 
-    private class Message(val endNs: Long, val ms: Long, val what: String)
+    private class Message(val endNs: Long, val ms: Long, val what: String, val samples: List<String>)
     private class Image(val endNs: Long, val source: String, val totalMs: Long, val decodeMs: Long, val what: String)
     private class Event(val ns: Long, val what: String)
 
@@ -305,26 +305,80 @@ object GmcPerf {
     }
 
     /** Main-thread messages over [LONG_MESSAGE_MS]: what ran on the UI thread besides frames. */
+    @Volatile private var msgStartNs = 0L
+    @Volatile private var msgSamples: MutableList<String> = java.util.Collections.synchronizedList(ArrayList())
+    private val hotPhases = LinkedHashMap<String, Int>()
+    private val hotApp = LinkedHashMap<String, Int>()
+    private val hotTop = LinkedHashMap<String, Int>()
+
     private fun installMainLooperWatch() {
-        var startNs = 0L
         var what = ""
         Looper.getMainLooper().setMessageLogging { line ->
             if (line.startsWith(">>>>> Dispatching")) {
-                startNs = System.nanoTime()
+                msgSamples = java.util.Collections.synchronizedList(ArrayList())
+                msgStartNs = System.nanoTime()
                 what = line
-            } else if (line.startsWith("<<<<< Finished") && startNs != 0L) {
+            } else if (line.startsWith("<<<<< Finished") && msgStartNs != 0L) {
                 val end = System.nanoTime()
-                val ms = (end - startNs) / 1_000_000
+                val ms = (end - msgStartNs) / 1_000_000
+                msgStartNs = 0L
                 if (ms >= LONG_MESSAGE_MS) {
                     val label = describeMessage(what)
+                    val samples = synchronized(msgSamples) { msgSamples.toList() }
                     perfHandler?.post {
-                        messages.addLast(Message(end, ms, label))
+                        messages.addLast(Message(end, ms, label, samples))
                         while (messages.size > 400) messages.removeFirst()
                     }
                 }
-                startNs = 0L
             }
         }
+        perfHandler?.postDelayed(sampler, SAMPLE_EVERY_MS)
+    }
+
+    private const val SAMPLE_AFTER_NS = 30_000_000L
+    private const val SAMPLE_EVERY_MS = 10L
+    private const val MAX_SAMPLES = 12
+
+    /**
+     * Every 10 ms on the perf thread: when the main thread has been in one message for over 30 ms,
+     * a sample of what it is running (phase, the app frame, the top frame).
+     */
+    private val sampler = object : Runnable {
+        override fun run() {
+            if (!active) return
+            val start = msgStartNs
+            if (start != 0L && System.nanoTime() - start > SAMPLE_AFTER_NS) {
+                val list = msgSamples
+                if (list.size < MAX_SAMPLES) {
+                    val stack = runCatching { Looper.getMainLooper().thread.stackTrace }.getOrNull()
+                    if (stack != null && msgStartNs == start) {
+                        val sig = stackSignature(stack)
+                        list.add(sig)
+                    }
+                }
+            }
+            perfHandler?.postDelayed(this, SAMPLE_EVERY_MS)
+        }
+    }
+
+    /** "phase | app File.method:line | top Class.method" for one main-thread stack. */
+    internal fun stackSignature(stack: Array<StackTraceElement>): String {
+        val names = stack.map { it.className + "." + it.methodName }
+        // From the outside in: the first place that says what kind of work this is.
+        val phase = when {
+            names.any { it.contains("Prefetch", ignoreCase = true) } -> "prefetch"
+            names.any { it.contains("Recomposer") || it.contains("ComposerImpl") || it.contains("recompose", true) } -> "compose"
+            names.any { it.contains("MeasureAndLayoutDelegate") || it.contains("LayoutNode.remeasure") || it.contains("onMeasure") || it.contains(".measure") } -> "layout"
+            names.any { it.contains("dispatchDraw") || it.contains("RenderNode") || it.contains(".draw") || it.contains("Draw") } -> "draw"
+            names.any { it.contains("coil.") } -> "image"
+            names.any { it.contains("kotlinx.coroutines") } -> "coroutine"
+            else -> "other"
+        }
+        val app = stack.firstOrNull { it.className.startsWith("com.arflix") }?.let {
+            "${it.fileName ?: it.className.substringAfterLast('.')}:${it.lineNumber} ${it.methodName}"
+        } ?: "-"
+        val top = stack.firstOrNull()?.let { "${it.className.substringAfterLast('.')}.${it.methodName}" } ?: "-"
+        return "$phase | $app | $top"
     }
 
     /** ">>>>> Dispatching to Handler (android.view.Choreographer$FrameHandler) {…} xyz: 0" → short. */
@@ -412,6 +466,18 @@ object GmcPerf {
             }
             if (msgs.isNotEmpty()) {
                 append(" | main ").append(msgs.take(3).joinToString(", ") { "${it.ms}ms ${it.what}" })
+                val samples = msgs.flatMap { it.samples }
+                if (samples.isNotEmpty()) {
+                    append(" | samples ").append(samples.size).append(": ")
+                    append(samples.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.take(3)
+                        .joinToString(" ; ") { "${it.value}× ${it.key}" })
+                }
+                samples.forEach { sig ->
+                    val parts = sig.split(" | ")
+                    hotPhases.merge(parts.getOrElse(0) { "?" }, 1, Int::plus)
+                    hotApp.merge(parts.getOrElse(1) { "-" }, 1, Int::plus)
+                    hotTop.merge(parts.getOrElse(2) { "-" }, 1, Int::plus)
+                }
             }
             if (imgs.isNotEmpty()) {
                 val bySource = imgs.groupingBy { it.source }.eachCount()
@@ -442,6 +508,13 @@ object GmcPerf {
         val summary = buildString {
             append("refresh ").append(String.format(Locale.US, "%.0f", refreshHz)).append("Hz")
             if (droppedReports > 0) append(" · frame reports dropped ").append(droppedReports)
+            fun top(map: Map<String, Int>, n: Int) = map.entries.sortedByDescending { it.value }.take(n)
+                .joinToString("; ") { "${it.value}× ${it.key}" }
+            if (hotPhases.isNotEmpty()) {
+                append("\nmain-thread samples by phase: ").append(top(hotPhases, 6))
+                append("\nby app code: ").append(top(hotApp, 8))
+                append("\nby top frame: ").append(top(hotTop, 6))
+            }
             stats.forEach { (kind, s) ->
                 append("\n").append(kind).append(": ").append(s[0]).append(" moves, ")
                 append(s[1]).append(" with late/missed frames, ").append(s[2]).append(" missed frames, ")

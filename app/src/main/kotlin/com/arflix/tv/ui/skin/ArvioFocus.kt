@@ -164,7 +164,7 @@ fun Modifier.arvioFocusable(
             transformOrigin = focusTransformOrigin
         }.then(
             if (gmcGlass && gmcFull && visualFocused && !com.arflix.tv.util.GmcPerf.noShadows) {
-                Modifier.shadow(GmcLook.CardShadow, shape, clip = false, ambientColor = Color.Black, spotColor = Color.Black)
+                com.arflix.tv.ui.components.gmcSoftShadowOf(shape, GmcLook.CardShadow)
             } else Modifier
         )
     } else {

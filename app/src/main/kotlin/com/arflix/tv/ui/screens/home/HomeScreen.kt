@@ -1479,7 +1479,12 @@ fun HomeScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(appBackgroundDark())
+            // Perf (30 Nov): on the GMC Netflix Home the ambient background is opaque and covers
+            // the whole screen, so this full-screen fill under it was only GPU work.
+            .then(
+                if (netflixHome && com.arflix.tv.ui.components.GmcLook.LiftRows) Modifier
+                else Modifier.background(appBackgroundDark())
+            )
       ) {
         val currentBackdrop = displayHeroItem?.let { item ->
             if (viewModel.isCollectionItem(item)) {

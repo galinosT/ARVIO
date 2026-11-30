@@ -130,6 +130,13 @@ jobs:
           PERSONAL_VERSION_BASE: "2.4"
         run: python3 personal/personalize.py
 
+      # GMC Test only: keep class and method names (R8 still shrinks and optimizes), so the
+      # main-thread stack samples of "Debug απόδοσης" are readable without the mapping file.
+      - name: Readable names in GMC Test
+        if: inputs.cloud_test || github.ref_name == 'gmc-test'
+        run: |
+          printf '\n-keepnames class com.arflix.** { *; }\n-keepnames class androidx.compose.** { *; }\n' >> app/proguard-rules.pro
+
       - name: Build signed APK
         run: ./gradlew :app:assembleSideloadRelease --no-daemon
 

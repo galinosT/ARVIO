@@ -16,7 +16,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.asAndroidPath
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -195,7 +199,45 @@ private fun Modifier.gmcGlassPainted(
     primary: Boolean,
     drop: Boolean,
 ): Modifier = this.drawWithCache {
+    // Perf (30 Nov): the glass is painted once into a picture per size and state, shared by every
+    // element of that size (all Services tiles, every top-bar chip), and then only drawn. Painting
+    // it live — path clips, four gradients, two strokes — every frame cost the Dune's GPU up to
+    // 80 ms a frame on the Services row.
+    val w = size.width
+    val h = size.height
+    if (w < 1f || h < 1f) return@drawWithCache onDrawBehind { }
     val outline = shape.createOutline(size, layoutDirection, this)
+    val stroke = (if (focused) 1.5.dp else 1.dp).toPx()
+    val dropPx = 4.dp.toPx()
+    val pad = kotlin.math.ceil(if (drop) dropPx * 3f + 2f else stroke * 2f + 2f)
+    val key = "glass:${w.toInt()}x${h.toInt()}:$focused:$primary:$drop:${gmcOutlineKey(outline)}"
+    val picture = GmcPictureCache.get(key) {
+        val bitmap = androidx.compose.ui.graphics.ImageBitmap((w + pad * 2).toInt(), (h + pad * 2).toInt())
+        val canvas = androidx.compose.ui.graphics.Canvas(bitmap)
+        androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(
+            this, layoutDirection, canvas, Size(w + pad * 2, h + pad * 2)
+        ) {
+            translate(left = pad, top = pad) {
+                paintGmcGlass(outline, Size(w, h), focused, primary, drop, stroke, dropPx)
+            }
+        }
+        bitmap
+    }
+    onDrawBehind {
+        drawImage(picture, topLeft = Offset(-pad, -pad))
+    }
+}
+
+/** The glass itself, at (0, 0) and [size]; drawn once into a cached picture. */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.paintGmcGlass(
+    outline: androidx.compose.ui.graphics.Outline,
+    size: Size,
+    focused: Boolean,
+    primary: Boolean,
+    drop: Boolean,
+    stroke: Float,
+    dropPx: Float,
+) {
     val path = androidx.compose.ui.graphics.Path().apply { addOutline(outline) }
     val top: Float; val mid: Float; val bot: Float
     when {
@@ -204,10 +246,12 @@ private fun Modifier.gmcGlassPainted(
         else -> { top = 0.16f; mid = 0.06f; bot = 0.10f }
     }
     val fill = Brush.verticalGradient(
-        0f to Color.White.copy(alpha = top), 0.52f to Color.White.copy(alpha = mid), 1f to Color.White.copy(alpha = bot)
+        0f to Color.White.copy(alpha = top), 0.52f to Color.White.copy(alpha = mid), 1f to Color.White.copy(alpha = bot),
+        startY = 0f, endY = size.height
     )
     val depth = Brush.verticalGradient(
-        0.55f to Color.Transparent, 1f to Color.Black.copy(alpha = if (primary) 0.10f else 0.14f)
+        0.55f to Color.Transparent, 1f to Color.Black.copy(alpha = if (primary) 0.10f else 0.14f),
+        startY = 0f, endY = size.height
     )
     val spec = Brush.radialGradient(
         listOf(Color.White.copy(alpha = if (focused) 0.6f else if (primary) 0.5f else 0.28f), Color.Transparent),
@@ -227,29 +271,87 @@ private fun Modifier.gmcGlassPainted(
         0f to Color(0xFF82E1FF).copy(alpha = fringeAlpha),
         0.18f to Color.Transparent,
         0.82f to Color.Transparent,
-        1f to Color(0xFFFF8CDC).copy(alpha = fringeAlpha)
+        1f to Color(0xFFFF8CDC).copy(alpha = fringeAlpha),
+        startX = 0f, endX = size.width
     )
-    val stroke = (if (focused) 1.5.dp else 1.dp).toPx()
-    val dropPx = 4.dp.toPx()
-    onDrawBehind {
-        // Shadow only outside the shape: the glass is see-through. No outer halo on focus — the
-        // brighter glass and its single rim carry the focus (one outline, not two).
-        if (drop) clipPath(path, clipOp = androidx.compose.ui.graphics.ClipOp.Difference) {
-            translate(top = dropPx) {
-                drawPath(path, Color.Black.copy(alpha = 0.16f))
-                drawPath(path, Color.Black.copy(alpha = 0.08f), style = Stroke(width = dropPx * 2f))
-                drawPath(path, Color.Black.copy(alpha = 0.04f), style = Stroke(width = dropPx * 4f))
-            }
+    // Shadow only outside the shape: the glass is see-through. No outer halo on focus — the
+    // brighter glass and its single rim carry the focus (one outline, not two).
+    if (drop) clipPath(path, clipOp = androidx.compose.ui.graphics.ClipOp.Difference) {
+        translate(top = dropPx) {
+            drawPath(path, Color.Black.copy(alpha = 0.16f))
+            drawPath(path, Color.Black.copy(alpha = 0.08f), style = Stroke(width = dropPx * 2f))
+            drawPath(path, Color.Black.copy(alpha = 0.04f), style = Stroke(width = dropPx * 4f))
         }
-        clipPath(path) {
-            drawRect(fill)
-            drawRect(depth)
-            drawRect(spec)
-        }
-        drawPath(path, rim, style = Stroke(width = stroke))
-        drawPath(path, fringe, style = Stroke(width = stroke * 1.5f))
     }
+    clipPath(path) {
+        drawRect(fill, size = size)
+        drawRect(depth, size = size)
+        drawRect(spec, size = size)
+    }
+    drawPath(path, rim, style = Stroke(width = stroke))
+    drawPath(path, fringe, style = Stroke(width = stroke * 1.5f))
 }
+
+/** A stable key for an outline (rounded corners, rectangle or path), for [GmcPictureCache]. */
+private fun gmcOutlineKey(outline: androidx.compose.ui.graphics.Outline): String = when (outline) {
+    is androidx.compose.ui.graphics.Outline.Rectangle -> "rect"
+    is androidx.compose.ui.graphics.Outline.Rounded -> outline.roundRect.let {
+        "rr${it.topLeftCornerRadius.x.toInt()},${it.topRightCornerRadius.x.toInt()},${it.bottomLeftCornerRadius.x.toInt()},${it.bottomRightCornerRadius.x.toInt()}"
+    }
+    is androidx.compose.ui.graphics.Outline.Generic -> "path${outline.path.getBounds()}"
+}
+
+/**
+ * Pictures painted once and drawn many times: glass per size and state, soft shadows per size.
+ * Bounded (least recently used out), so many sizes cannot fill the memory.
+ */
+internal object GmcPictureCache {
+    private const val MAX_ENTRIES = 48
+    private val map = object : LinkedHashMap<String, androidx.compose.ui.graphics.ImageBitmap>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, androidx.compose.ui.graphics.ImageBitmap>?): Boolean =
+            size > MAX_ENTRIES
+    }
+
+    @Synchronized
+    fun get(key: String, make: () -> androidx.compose.ui.graphics.ImageBitmap): androidx.compose.ui.graphics.ImageBitmap =
+        map[key] ?: make().also { map[key] = it }
+}
+
+/**
+ * A soft drop shadow under a lifted card, painted once per size into a picture (a blurred rounded
+ * rectangle, offset down) and then only drawn. Replaces the elevation shadow, which the GPU
+ * rendered again on every frame of every move.
+ */
+fun Modifier.gmcSoftShadow(shape: androidx.compose.ui.graphics.Shape, elevation: androidx.compose.ui.unit.Dp): Modifier =
+    this.drawWithCache {
+        val w = size.width
+        val h = size.height
+        if (w < 1f || h < 1f) return@drawWithCache onDrawBehind { }
+        val outline = shape.createOutline(size, layoutDirection, this)
+        val blur = elevation.toPx() * 0.9f
+        val offsetY = elevation.toPx() * 0.45f
+        val pad = kotlin.math.ceil(blur * 2f + offsetY)
+        val key = "shadow:${w.toInt()}x${h.toInt()}:${elevation.value.toInt()}:${gmcOutlineKey(outline)}"
+        val picture = GmcPictureCache.get(key) {
+            val bitmap = android.graphics.Bitmap.createBitmap((w + pad * 2).toInt(), (h + pad * 2).toInt(), android.graphics.Bitmap.Config.ARGB_8888)
+            val canvas = android.graphics.Canvas(bitmap)
+            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                color = android.graphics.Color.argb(150, 0, 0, 0)
+                maskFilter = android.graphics.BlurMaskFilter(blur.coerceAtLeast(1f), android.graphics.BlurMaskFilter.Blur.NORMAL)
+            }
+            canvas.translate(pad, pad + offsetY)
+            when (outline) {
+                is androidx.compose.ui.graphics.Outline.Rounded -> {
+                    val r = outline.roundRect
+                    canvas.drawRoundRect(0f, 0f, w, h, r.topLeftCornerRadius.x, r.topLeftCornerRadius.y, paint)
+                }
+                is androidx.compose.ui.graphics.Outline.Rectangle -> canvas.drawRect(0f, 0f, w, h, paint)
+                is androidx.compose.ui.graphics.Outline.Generic -> canvas.drawPath(outline.path.asAndroidPath(), paint)
+            }
+            bitmap.asImageBitmap()
+        }
+        onDrawBehind { drawImage(picture, topLeft = Offset(-pad, -pad)) }
+    }
 
 /** Text and icons on [gmcGlass]: dark on the white call to action, white on glass. */
 fun gmcGlassContent(primary: Boolean): Color = if (primary) Color(0xFF111111) else Color.White
@@ -278,56 +380,72 @@ fun GmcAmbientBackdrop(imageUrl: String?, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val full = rememberGmcFullEffects()
     val requested = imageUrl?.takeIf { it.isNotBlank() }
+    // Perf (30 Nov): one full-screen layer at rest. The darkening is baked into the blurred
+    // picture (GmcSoftBlur), there is no base fill under it and no overlay above it; a change
+    // loads the next picture first (memory), then fades it in over the old one, which then goes.
     var shown by remember { mutableStateOf(requested) }
+    var under by remember { mutableStateOf<String?>(null) }
+    val fade = remember { androidx.compose.animation.core.Animatable(1f) }
     androidx.compose.runtime.LaunchedEffect(requested) {
         if (shown != null && requested != shown) kotlinx.coroutines.delay(GmcLook.AmbientSettleMs)
-        if (shown != requested) com.arflix.tv.util.GmcPerf.event("ambient change")
-        shown = requested
+        if (requested == shown) return@LaunchedEffect
+        if (requested != null) {
+            // Into the memory cache before it shows, so the fade starts from a loaded picture.
+            runCatching { coil.Coil.imageLoader(context).execute(gmcAmbientRequest(context, requested)) }
+        }
+        com.arflix.tv.util.GmcPerf.event("ambient change")
+        if (full && shown != null && requested != null) {
+            under = shown
+            shown = requested
+            fade.snapTo(0f)
+            fade.animateTo(1f, tween(GmcLook.AmbientFadeMs))
+            under = null
+        } else {
+            shown = requested
+            fade.snapTo(1f)
+        }
     }
-    if (com.arflix.tv.util.GmcPerf.noAmbient) {
-        // Perf experiment: no picture behind the rows, only the dark base and its gradient.
+    if (com.arflix.tv.util.GmcPerf.noAmbient || shown == null) {
+        // No picture (or the perf experiment): the dark base and its gradient.
         Box(modifier.fillMaxSize().background(Brush.verticalGradient(
             0f to Color(0xFF1A1C22), 1f to Color(0xFF0E0F12)
         )))
         return
     }
-    Box(modifier.fillMaxSize().background(Color(0xFF0E0F12))) {
-        val layer: @Composable (String?) -> Unit = { target ->
-            if (target != null) {
-                val request = remember(target) {
-                    ImageRequest.Builder(context)
-                        .data(com.arflix.tv.util.TmdbImageSizing.forSlot(target, 300, 169, com.arflix.tv.util.TmdbImageSizing.Kind.BACKDROP))
-                        .size(GmcSoftBlur.WIDTH, GmcSoftBlur.HEIGHT)
-                        .allowHardware(false)
-                        .transformations(GmcSoftBlur)
-                        .build()
-                }
-                AsyncImage(
-                    model = request,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    filterQuality = androidx.compose.ui.graphics.FilterQuality.High,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
-        }
-        if (full) {
-            Crossfade(targetState = shown, animationSpec = tween(GmcLook.AmbientFadeMs), label = "gmcAmbient") { layer(it) }
-        } else {
-            layer(shown)
-        }
-        Box(
+    Box(modifier.fillMaxSize()) {
+        under?.let { GmcAmbientLayer(it, Modifier.fillMaxSize()) }
+        GmcAmbientLayer(
+            shown!!,
             Modifier
                 .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        0f to Color(0xFF0E0F12).copy(alpha = 0.22f),
-                        0.5f to Color(0xFF0E0F12).copy(alpha = 0.32f),
-                        1f to Color(0xFF0E0F12).copy(alpha = 0.62f)
-                    )
-                )
+                .graphicsLayer {
+                    alpha = fade.value
+                    // Alpha straight on the picture: no off-screen buffer for the fade.
+                    compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
+                }
         )
     }
+}
+
+private fun gmcAmbientRequest(context: Context, url: String): ImageRequest =
+    ImageRequest.Builder(context)
+        .data(com.arflix.tv.util.TmdbImageSizing.forSlot(url, 300, 169, com.arflix.tv.util.TmdbImageSizing.Kind.BACKDROP))
+        .size(GmcSoftBlur.WIDTH, GmcSoftBlur.HEIGHT)
+        .allowHardware(false)
+        .transformations(GmcSoftBlur)
+        .build()
+
+@Composable
+private fun GmcAmbientLayer(url: String, modifier: Modifier) {
+    val context = LocalContext.current
+    val request = remember(url) { gmcAmbientRequest(context, url) }
+    AsyncImage(
+        model = request,
+        contentDescription = null,
+        contentScale = ContentScale.Crop,
+        filterQuality = androidx.compose.ui.graphics.FilterQuality.Low,
+        modifier = modifier
+    )
 }
 
 /**
@@ -341,7 +459,7 @@ object GmcSoftBlur : coil.transform.Transformation {
     private const val RADIUS = 7
     private const val PASSES = 3
 
-    override val cacheKey: String = "gmc-soft-blur-$WIDTH-$RADIUS-$PASSES"
+    override val cacheKey: String = "gmc-soft-blur-$WIDTH-$RADIUS-$PASSES-dark"
 
     override suspend fun transform(input: android.graphics.Bitmap, size: coil.size.Size): android.graphics.Bitmap {
         val bitmap = android.graphics.Bitmap.createScaledBitmap(input, WIDTH, HEIGHT, true)
@@ -355,8 +473,30 @@ object GmcSoftBlur : coil.transform.Transformation {
             boxBlur(pixels, scratch, w, h, horizontal = true)
             boxBlur(scratch, pixels, w, h, horizontal = false)
         }
+        darken(pixels, w, h)
         bitmap.setPixels(pixels, 0, w, 0, 0, w, h)
         return bitmap
+    }
+
+    /**
+     * The dark wash that used to be a full-screen overlay, baked in: #0E0F12 over the picture at
+     * 22 % at the top, 32 % in the middle, 62 % at the bottom (the rows stay readable).
+     */
+    private fun darken(pixels: IntArray, w: Int, h: Int) {
+        val baseR = 0x0E; val baseG = 0x0F; val baseB = 0x12
+        for (y in 0 until h) {
+            val t = if (h > 1) y / (h - 1f) else 0f
+            val a = if (t < 0.5f) 0.22f + (0.32f - 0.22f) * (t / 0.5f) else 0.32f + (0.62f - 0.32f) * ((t - 0.5f) / 0.5f)
+            val keep = 1f - a
+            for (x in 0 until w) {
+                val i = y * w + x
+                val p = pixels[i]
+                val r = (((p shr 16) and 0xFF) * keep + baseR * a).toInt()
+                val g = (((p shr 8) and 0xFF) * keep + baseG * a).toInt()
+                val b = ((p and 0xFF) * keep + baseB * a).toInt()
+                pixels[i] = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+            }
+        }
     }
 
     /** One box-blur pass along rows or columns, edges clamped, with a running sum. */
@@ -385,3 +525,7 @@ object GmcSoftBlur : coil.transform.Transformation {
         }
     }
 }
+
+/** [gmcSoftShadow] as a plain modifier value, for callers outside this package's imports. */
+fun gmcSoftShadowOf(shape: androidx.compose.ui.graphics.Shape, elevation: androidx.compose.ui.unit.Dp): Modifier =
+    Modifier.gmcSoftShadow(shape, elevation)

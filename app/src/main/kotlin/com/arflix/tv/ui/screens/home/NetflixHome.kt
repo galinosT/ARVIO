@@ -112,6 +112,7 @@ import coil.compose.AsyncImage
 import com.arflix.tv.ui.components.GmcAmbientBackdrop
 import com.arflix.tv.ui.components.GmcLook
 import com.arflix.tv.ui.components.gmcGlass
+import com.arflix.tv.ui.components.gmcSoftShadow
 import com.arflix.tv.ui.components.rememberGmcFullEffects
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.zIndex
@@ -411,7 +412,8 @@ internal fun NetflixTvHomeRowsLayer(
         // below and a peek of the next row.
         val bigCardHeight = (maxHeight * 0.36f).coerceIn(150.dp, 290.dp)
         @OptIn(ExperimentalFoundationApi::class)
-        val listState = rememberLazyListState(prefetchStrategy = remember { NetflixNextRowPrefetchStrategy() })
+        val nextRowPrefetch = remember { NetflixNextRowPrefetchStrategy() }
+        val listState = rememberLazyListState(prefetchStrategy = nextRowPrefetch)
         val targetIndex = if (focusState.isHeroFocused) 0 else focusState.currentRowIndex + 1
         val focusedRowId = if (focusState.isHeroFocused) null else categories.getOrNull(focusState.currentRowIndex)?.id
         var appliedTarget by remember { mutableIntStateOf(-1) }
@@ -419,6 +421,14 @@ internal fun NetflixTvHomeRowsLayer(
         val verticalOffset = remember { Animatable(0f) }
         val verticalAnimation = remember { mutableStateOf(false) }
         var verticalAnimating by verticalAnimation
+        // Perf (30 Nov): the next row is built ahead only once a move has finished and the
+        // deferred collapse/render-cache work is done — built during the move, it froze ~60 ms.
+        nextRowPrefetch.moving = { verticalAnimation.value }
+        LaunchedEffect(verticalAnimating, focusState.currentRowIndex) {
+            if (verticalAnimating) return@LaunchedEffect
+            delay((NETFLIX_MOVE_MS + NETFLIX_COLLAPSE_SETTLE_MS + 120).toLong())
+            nextRowPrefetch.flush()
+        }
         LaunchedEffect(targetIndex, focusedRowId, focusState.scrollResetRequest) {
             val previousTarget = appliedTarget
             val reset = appliedScrollReset != focusState.scrollResetRequest
@@ -1242,7 +1252,7 @@ private fun NetflixContentRow(
                             scaleX = gmcScale.value
                             scaleY = gmcScale.value
                         }
-                        .then(if (gmcFocused && gmcFull && !gmcServiceTile && !com.arflix.tv.util.GmcPerf.noShadows) Modifier.shadow(GmcLook.CardShadow + 4.dp, gmcCardShape, clip = false) else Modifier)
+                        .then(if (gmcFocused && gmcFull && !gmcServiceTile && !com.arflix.tv.util.GmcPerf.noShadows) Modifier.gmcSoftShadow(gmcCardShape, GmcLook.CardShadow + 4.dp) else Modifier)
                         .testTag("netflix_morph_${item.mediaType}_${item.id}")
                 ) {
                     // The morph size is applied at layout time: the cards get their target
@@ -1927,16 +1937,38 @@ internal fun netflixShortOverview(overview: String): String {
 @OptIn(ExperimentalFoundationApi::class)
 private class NetflixNextRowPrefetchStrategy : LazyListPrefetchStrategy {
     private var scheduledIndex = -1
+    private var pendingIndex = -1
     private var handle: LazyLayoutPrefetchState.PrefetchHandle? = null
+    private var scope: LazyListPrefetchScope? = null
+    /** True while Home rows move up or down: building a row then drops frames. */
+    var moving: () -> Boolean = { false }
 
     override fun LazyListPrefetchScope.onScroll(delta: Float, layoutInfo: LazyListLayoutInfo) = Unit
 
     override fun LazyListPrefetchScope.onVisibleItemsUpdated(layoutInfo: LazyListLayoutInfo) {
+        scope = this
         val next = (layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: return) + 1
         if (next == scheduledIndex || next >= layoutInfo.totalItemsCount) return
+        if (moving()) {
+            pendingIndex = next
+            return
+        }
+        schedule(this, next)
+    }
+
+    /** Builds the row that was waiting for the move to end (called when Home has settled). */
+    fun flush() {
+        val target = pendingIndex
+        val s = scope ?: return
+        if (target < 0 || target == scheduledIndex) return
+        schedule(s, target)
+    }
+
+    private fun schedule(s: LazyListPrefetchScope, index: Int) {
         handle?.cancel()
-        scheduledIndex = next
-        handle = schedulePrefetch(next)
+        scheduledIndex = index
+        pendingIndex = -1
+        handle = with(s) { schedulePrefetch(index) }
     }
 
     override fun NestedPrefetchScope.onNestedPrefetch(firstVisibleItemIndex: Int) = Unit
