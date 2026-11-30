@@ -18,9 +18,9 @@
 # push commits that touch .github/workflows, and ARVIO's history does.
 name: Upstream sync
 
+# 30 Nov 2026: GMC no longer takes whole ARVIO releases (see upstream-report.yml, which lists
+# ARVIO's changes each week to pick from). This merge workflow stays for a manual run only.
 on:
-  schedule:
-    - cron: "17 3 * * *"   # 05:17 Athens time in winter
   workflow_dispatch:
     inputs:
       source:

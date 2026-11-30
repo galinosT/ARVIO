@@ -1,0 +1,80 @@
+# Weekly report of what changed in the official ARVIO (ProdigyV21/ARVIO), for GMC to pick from.
+#
+# Since 30 Nov 2026 GMC does not merge whole ARVIO releases. Every Sunday this lists ARVIO's new
+# commits since the last report, sorted into "likely relevant to GMC" (player, subtitles, sources,
+# details, Home, collections, cloud sync, trackers, fixes, performance) and "not for GMC" (Music,
+# News, Sports, Live TV / IPTV, phone, web, site, translations, casting), and opens an Issue.
+# Nothing is merged or built: you choose, and the chosen changes are brought over by hand
+# (ask Claude with the Issue link).
+#
+# Needs the repository secret SYNC_TOKEN (Contents and Issues read and write): it moves the tag
+# upstream-reported to the last ARVIO commit reported.
+name: Upstream report
+
+on:
+  schedule:
+    - cron: "23 6 * * 0"   # Sundays 08:23 Athens time in winter
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    if: github.repository_owner != 'ProdigyV21'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.SYNC_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          token: ${{ secrets.SYNC_TOKEN }}
+
+      - name: Fetch ARVIO
+        run: |
+          git fetch --no-tags --depth=600 https://github.com/ProdigyV21/ARVIO.git main:refs/remotes/upstream/main
+          git fetch --depth=600 origin 'refs/tags/upstream-reported:refs/tags/upstream-reported' || true
+          git fetch --no-tags --depth=600 https://github.com/ProdigyV21/ARVIO.git 'refs/tags/v2.5:refs/upstream-tags/v2.5' || true
+
+      - name: Write the report
+        id: report
+        run: |
+          python3 - <<'PY'
+          import subprocess, re, os
+          def git(*a): return subprocess.run(['git',*a],capture_output=True,text=True).stdout
+          base = 'upstream-reported' if git('rev-parse','-q','--verify','refs/tags/upstream-reported').strip() else 'refs/upstream-tags/v2.5'
+          head = git('rev-parse','refs/remotes/upstream/main').strip()
+          log = git('log','--no-merges','--format=%H\x1f%s\x1f%ad','--date=short',f'{base}..{head}').strip().splitlines()
+          skip = re.compile(r'music|news|sport|live ?tv|iptv|xtream|m3u|stalker|epg|guide|catch-?up|multiview|record|phone|mobile|web|site|homepage|promo|netlify|readme|screenshot|i18n|translat|dlna|upnp|cast|kids|unraid', re.I)
+          keep = re.compile(r'player|subtit|source|stream|addon|detail|home|collection|catalog|cloud|sync|trakt|simkl|mdblist|wetrakr|perf|crash|fix|updater|settings|playback|audio|plex|library|search|profile', re.I)
+          rel, other, rest = [], [], []
+          for line in log:
+              sha, subj, date = line.split('\x1f')
+              files = git('show','--name-only','--format=',sha).split()
+              paths = ' '.join(files)
+              row = f'- {date} [{subj}](https://github.com/ProdigyV21/ARVIO/commit/{sha[:10]}) · {len(files)} files'
+              if skip.search(subj) or (files and all(skip.search(f) for f in files)):
+                  other.append(row)
+              elif keep.search(subj) or keep.search(paths):
+                  rel.append(row)
+              else:
+                  rest.append(row)
+          body = [f'ARVIO commits since the last report: **{len(log)}** (`{base}` → `{head[:10]}`).', '']
+          body += ['## Likely relevant to GMC', *(rel or ['- none']), '']
+          body += ['## Unclear', *(rest or ['- none']), '']
+          body += ['<details><summary>Not for GMC (' + str(len(other)) + ')</summary>', '', *other, '', '</details>', '']
+          body += ['Tick what you want and ask Claude to bring it over (paste this Issue link).']
+          open('report.md','w').write('\n'.join(body))
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f:
+              f.write(f'count={len(log)}\nhead={head}\n')
+          PY
+
+      - name: Open the Issue and move the tag
+        if: steps.report.outputs.count != '0'
+        run: |
+          gh issue create --repo "$GITHUB_REPOSITORY" \
+            --title "ARVIO changes this week ($(date +%Y-%m-%d)): ${{ steps.report.outputs.count }} commits" \
+            --body-file report.md
+          git tag -f upstream-reported "${{ steps.report.outputs.head }}"
+          git push -f origin refs/tags/upstream-reported
