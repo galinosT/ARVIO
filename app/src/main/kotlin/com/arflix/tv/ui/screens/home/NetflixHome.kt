@@ -398,11 +398,6 @@ internal fun NetflixTvHomeRowsLayer(
         categories, cardLogoUrls, contentStartPadding, categoryHasMoreMap, smoothScrolling,
         onLoadMoreCategory, onViewAllCategory, netflix, isSpecialItem, onItemClick))
     GmcPerfHomeMoves(categories, focusState)
-    // Perf (30 Nov): Home is built so a move wakes only what it changes. Nothing in this layer's
-    // own scope reads the focus: the ambient background, the list's scroll, the channel preview
-    // and each row read it in their own scopes, each row only through derived values about
-    // itself, so a move recomposes the row left and the row entered, not every row on screen.
-    val netflixState = rememberUpdatedState(netflix)
     // Perf (30 Nov, measured in 2.4.82): Home hands this layer a new click lambda on every
     // move, and passing it on made every row on screen recompose with every move. The rows
     // get one lambda for the life of the layer that calls the latest one.
@@ -410,7 +405,15 @@ internal fun NetflixTvHomeRowsLayer(
     val stableItemClick: (MediaItem) -> Unit = remember { { item -> latestItemClick.value(item) } }
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         // GMC look: the title in view tints the whole screen behind the rows.
-        if (GmcLook.LiftRows) GmcHomeAmbient(categories, focusState, netflixState)
+        val gmcAmbientItem = if (focusState.isHeroFocused || focusState.isSidebarFocused) {
+            netflix.billboardItem
+        } else {
+            categories.getOrNull(focusState.currentRowIndex)
+                ?.let { row -> navigableHomeItems(row.items).getOrNull(focusState.currentItemIndex) }
+                ?.takeUnless { it.isPlaceholder || it.isIptvChannel() || it.status?.startsWith("collection:") == true }
+                ?: netflix.billboardItem
+        }
+        if (GmcLook.LiftRows) GmcAmbientBackdrop(gmcAmbientItem?.let { it.backdrop ?: it.image })
         val screenHeight = maxHeight
         val topInset = AppTopBarHeight + 6.dp
         // About 70% of the screen, leaving the first row's title and the top of
@@ -423,7 +426,8 @@ internal fun NetflixTvHomeRowsLayer(
         val nextRowPrefetch = remember { NetflixNextRowPrefetchStrategy() }
         @OptIn(ExperimentalFoundationApi::class)
         val listState = rememberLazyListState(prefetchStrategy = nextRowPrefetch)
-        val latestCategories = rememberUpdatedState(categories)
+        val targetIndex = if (focusState.isHeroFocused) 0 else focusState.currentRowIndex + 1
+        val focusedRowId = if (focusState.isHeroFocused) null else categories.getOrNull(focusState.currentRowIndex)?.id
         var appliedTarget by remember { mutableIntStateOf(-1) }
         var appliedScrollReset by rememberSaveable { mutableIntStateOf(0) }
         val verticalOffset = remember { Animatable(0f) }
@@ -431,9 +435,7 @@ internal fun NetflixTvHomeRowsLayer(
         // after one scroll to the final place, not by scrolling it on every frame — that
         // re-measured the rows on every frame of every move. The list is laid out taller than
         // the screen by [slideRoomPx] above and below, so the rows a slide passes are there.
-        // 2.4.80 test: sliding the drawn list brought no gain on the Dune (the cost is composing
-        // rows, not measuring them), so it stays off; the per-frame scroll below is used.
-        val gmcSlide = false
+        val gmcSlide = GmcLook.LiftRows
         val slide = remember { Animatable(0f) }
         val slideRoom = if (gmcSlide) screenHeight * 0.6f else 0.dp
         val slideRoomPx = with(LocalDensity.current) { slideRoom.roundToPx() }
@@ -442,22 +444,12 @@ internal fun NetflixTvHomeRowsLayer(
         // Perf (30 Nov): the next row is built ahead only once a move has finished and the
         // deferred collapse/render-cache work is done — built during the move, it froze ~60 ms.
         nextRowPrefetch.moving = { verticalAnimation.value }
-        LaunchedEffect(nextRowPrefetch) {
-            snapshotFlow { verticalAnimation.value to focusState.currentRowIndex }.collectLatest { (moving, _) ->
-                if (moving) return@collectLatest
-                delay((NETFLIX_MOVE_MS + NETFLIX_COLLAPSE_SETTLE_MS + 120).toLong())
-                nextRowPrefetch.flush()
-            }
+        LaunchedEffect(verticalAnimating, focusState.currentRowIndex) {
+            if (verticalAnimating) return@LaunchedEffect
+            delay((NETFLIX_MOVE_MS + NETFLIX_COLLAPSE_SETTLE_MS + 120).toLong())
+            nextRowPrefetch.flush()
         }
-        LaunchedEffect(listState) {
-          snapshotFlow {
-              val hero = focusState.isHeroFocused
-              Triple(
-                  if (hero) 0 else focusState.currentRowIndex + 1,
-                  if (hero) null else latestCategories.value.getOrNull(focusState.currentRowIndex)?.id,
-                  focusState.scrollResetRequest
-              )
-          }.collectLatest { (targetIndex, _, _) ->
+        LaunchedEffect(targetIndex, focusedRowId, focusState.scrollResetRequest) {
             val previousTarget = appliedTarget
             val reset = appliedScrollReset != focusState.scrollResetRequest
             appliedTarget = targetIndex
@@ -503,17 +495,15 @@ internal fun NetflixTvHomeRowsLayer(
                 slide.snapTo(0f)
                 listState.scrollToItem(targetIndex)
             }
-          }
         }
         // Rows inserted or removed above the focused one (late catalog / channel loads)
         // shift the list under a keyed LazyColumn: re-anchor to the focused row.
         val rowIds = remember(categories) { categories.map { it.id } }
         LaunchedEffect(rowIds) {
-            val target = appliedTarget
-            if (target >= 0 && !verticalAnimating && !listState.isScrollInProgress &&
-                listState.firstVisibleItemIndex != target
+            if (appliedTarget >= 0 && !verticalAnimating && !listState.isScrollInProgress &&
+                listState.firstVisibleItemIndex != targetIndex
             ) {
-                listState.scrollToItem(target)
+                listState.scrollToItem(targetIndex)
             }
         }
 
@@ -525,6 +515,11 @@ internal fun NetflixTvHomeRowsLayer(
                 channelMediaBounds = layer.localBoundingBoxOf(card, clipBounds = false)
             }
         }
+        val focusedChannel = if (!focusState.isSidebarFocused && !focusState.isHeroFocused) {
+            categories.getOrNull(focusState.currentRowIndex)
+                ?.let { row -> navigableHomeItems(row.items).getOrNull(focusState.currentItemIndex) }
+                ?.takeIf { it.isIptvChannel() }
+        } else null
 
         // GMC look: the list fills the screen so the hero can run under the top bar; rows that
         // scroll above the bar are clipped as before once the hero is out of view.
@@ -569,13 +564,12 @@ internal fun NetflixTvHomeRowsLayer(
             ) {
                 // Stays item 0 even when hidden, so row N remains list index N + 1.
                 item(key = "netflix_billboard", contentType = "netflix_billboard") {
-                    val nf = netflixState.value
-                    if (nf.billboardHidden) return@item
+                    if (netflix.billboardHidden) return@item
                     NetflixBillboard(
-                        item = nf.billboardItem,
-                        logoUrl = nf.billboardLogoUrl,
-                        trailerKey = nf.billboardTrailerKey,
-                        trailerVolume = nf.trailerVolume,
+                        item = netflix.billboardItem,
+                        logoUrl = netflix.billboardLogoUrl,
+                        trailerKey = netflix.billboardTrailerKey,
+                        trailerVolume = netflix.trailerVolume,
                         autoplayEnabled = focusState.isHeroFocused,
                         isFocused = focusState.isHeroFocused && !focusState.isSidebarFocused,
                         focusedButton = focusState.heroButtonIndex,
@@ -594,32 +588,17 @@ internal fun NetflixTvHomeRowsLayer(
                         if (netflixRowIsSpecial(category, isSpecialItem)) "netflix_special_row" else "netflix_row"
                     }
                 ) { rowIndex, category ->
+                    val rowIsFocused = !focusState.isSidebarFocused && !focusState.isHeroFocused &&
+                        rowIndex == focusState.currentRowIndex
                     val rowHasMore = categoryHasMoreMap[category.id] == true
                     val viewAllIndex = remember(category.items, rowHasMore) {
                         homeRowViewAllIndex(category, rowHasMore)
                     }
-                    // Everything this row needs from the focus, derived: the row recomposes only
-                    // when one of these values changes for it.
-                    val rowFocus by remember(rowIndex, category, viewAllIndex) {
-                        derivedStateOf { netflixRowFocus(focusState, rowIndex, category, viewAllIndex) }
+                    val focusedItemIndex = when {
+                        !rowIsFocused -> -1
+                        viewAllIndex >= 0 && focusState.currentItemIndex == viewAllIndex -> viewAllIndex
+                        else -> clampHomeItemIndex(category.items, focusState.currentItemIndex)
                     }
-                    val rowIsFocused = rowFocus.focused
-                    val focusedItemIndex = rowFocus.itemIndex
-                    val rowFeaturedItem by remember(category) {
-                        derivedStateOf {
-                            netflixState.value.featuredItem?.takeIf { featured ->
-                                category.items.any { it.isSameHomeHero(featured) }
-                            }
-                        }
-                    }
-                    val rowFeaturedOverview by remember(category) {
-                        derivedStateOf { if (rowFeaturedItem != null) netflixState.value.featuredOverview else null }
-                    }
-                    val rowTrailerKey by remember(category) {
-                        derivedStateOf { if (rowFocus.focused) netflixState.value.cardTrailerKey else null }
-                    }
-                    val rowTrailerDelayMs by remember { derivedStateOf { netflixState.value.cardTrailerDelayMs } }
-                    val rowTrailerVolume by remember { derivedStateOf { netflixState.value.trailerVolume } }
                     val onRowLoadMore = remember(category.id) { { onLoadMoreCategory(category.id) } }
                     val onRowViewAll = remember(category.id) { { onViewAllCategory(category.id) } }
                     val rowUsePosterCards =
@@ -635,7 +614,7 @@ internal fun NetflixTvHomeRowsLayer(
                         ) {
                             ContentRow(
                                 category = category,
-                                scrollResetRequest = rowFocus.scrollResetRequest,
+                                scrollResetRequest = focusState.scrollResetRequest,
                                 cardLogoUrls = cardLogoUrls,
                                 isCurrentRow = rowIsFocused,
                                 usePosterCards = rowUsePosterCards,
@@ -661,29 +640,33 @@ internal fun NetflixTvHomeRowsLayer(
                                     listState.layoutInfo.visibleItemsInfo.any { it.index == rowIndex + 1 }
                             }
                         }
+                        val rowFeaturedItem = netflix.featuredItem?.takeIf { featured ->
+                            category.items.any { it.isSameHomeHero(featured) }
+                        }
                         val rowLogos = rememberNetflixRowLogos(category.items, cardLogoUrls)
                         NetflixContentRow(
                             category = category,
-                            scrollResetRequest = rowFocus.scrollResetRequest,
+                            scrollResetRequest = focusState.scrollResetRequest,
                             cardLogoUrls = rowLogos,
                             isCurrentRow = rowIsFocused,
                             cacheInactiveRow = cacheInactiveRow,
                             verticalAnimating = verticalAnimation,
-                            collapsesOffScreen = rowFocus.collapsesOffScreen,
+                            collapsesOffScreen = !focusState.isSidebarFocused && !focusState.isHeroFocused &&
+                                rowIndex < focusState.currentRowIndex,
                             focusedItemIndex = focusedItemIndex,
-                            restingItemIndex = rowFocus.restingItemIndex,
-                            holdingHorizontal = rowFocus.holding,
+                            restingItemIndex = focusState.rowItemIndicesByCategoryId[category.id] ?: 0,
+                            holdingHorizontal = rowIsFocused && focusState.horizontalHold,
                             usePosterCards = true,
                             bigCardHeight = bigCardHeight,
                             startPadding = contentStartPadding,
                             categoryHasMore = rowHasMore,
                             showViewAll = viewAllIndex >= 0,
                             featuredItem = rowFeaturedItem,
-                            featuredOverview = rowFeaturedOverview,
+                            featuredOverview = netflix.featuredOverview.takeIf { rowFeaturedItem != null },
                             onChannelCardPlaced = onChannelCardPlaced,
-                            trailerKey = rowTrailerKey,
-                            trailerDelayMs = rowTrailerDelayMs,
-                            trailerVolume = rowTrailerVolume,
+                            trailerKey = if (rowIsFocused) netflix.cardTrailerKey else null,
+                            trailerDelayMs = netflix.cardTrailerDelayMs,
+                            trailerVolume = netflix.trailerVolume,
                             onLoadMore = onRowLoadMore,
                             onViewAll = onRowViewAll,
                             onItemClick = stableItemClick
@@ -692,24 +675,14 @@ internal fun NetflixTvHomeRowsLayer(
                 }
             }
             // One surface for every channel card (see NetflixHomeContent.channelPreviewPlayer):
-            // it follows focus along the row instead of each card creating its own. Read in its
-            // own scope (GMC has no Live TV, so this is normally nothing).
+            // it follows focus along the row instead of each card creating its own.
             val previewPlayer = netflix.channelPreviewPlayer
             val bounds = channelMediaBounds
-            val focusedChannel by remember(focusState) {
-                derivedStateOf {
-                    if (focusState.isSidebarFocused || focusState.isHeroFocused) null
-                    else latestCategories.value.getOrNull(focusState.currentRowIndex)
-                        ?.let { row -> navigableHomeItems(row.items).getOrNull(focusState.currentItemIndex) }
-                        ?.takeIf { it.isIptvChannel() }
-                }
-            }
-            val channel = if (previewPlayer != null && bounds != null) focusedChannel else null
-            if (channel != null && previewPlayer != null && bounds != null) {
+            if (focusedChannel != null && previewPlayer != null && bounds != null) {
                 val density = LocalDensity.current
                 NetflixChannelPreview(
                     player = previewPlayer,
-                    focusedItem = channel,
+                    focusedItem = focusedChannel,
                     streamItem = netflix.channelPreviewItem,
                     modifier = Modifier
                         // Measured bounds are physical (from the left edge); anchor there in RTL too.
@@ -1205,10 +1178,6 @@ private fun NetflixContentRow(
         }
     }
     val expandedIndex = if (isCurrentRow) focusedItemIndex else restingItemIndex
-    // Perf (30 Nov): the cards read the focused / expanded index through these states, so a
-    // Left/Right move recomposes the card left and the card entered, not every card in view.
-    val focusedIndexState = rememberUpdatedState(focusedItemIndex)
-    val expandedIndexState = rememberUpdatedState(expandedIndex)
     val focusedItem = items.getOrNull(expandedIndex)?.takeIf { expanded && !it.isPlaceholder }
     val sizeSpec: AnimationSpec<Dp> =
         if (collapseOffScreen || GmcHomeMotion.skipAnimation) snap() else tween(NETFLIX_RAIL_MORPH_MS, easing = NetflixMotionEasing)
@@ -1249,8 +1218,10 @@ private fun NetflixContentRow(
     val gmcCardShape = RoundedCornerShape(GmcLook.CardRadius - 4.dp)
     prefetchNetflixBackdrops(items, focusedItemIndex, isCurrentRow, isContinueWatching, bigCardWidth, bigCardHeight)
 
+    // Perf (30 Nov): in the GMC look the gap under a row changes in one step — animating it
+    // re-measured the whole Home list on every frame of every Up/Down move.
     val bottomPadding = animateDpAsState(if (expanded) 20.dp else 10.dp,
-        if (collapseOffScreen) snap<Dp>() else tween<Dp>(NETFLIX_RAIL_MORPH_MS, easing = NetflixMotionEasing), label = "netflixRowSpacing")
+        if (collapseOffScreen || GmcLook.LiftRows) snap<Dp>() else tween<Dp>(NETFLIX_RAIL_MORPH_MS, easing = NetflixMotionEasing), label = "netflixRowSpacing")
     // Scaled at draw time: animating the font size re-measures the text on every frame.
     val headingScale = animateFloatAsState(if (expanded) 1f else NETFLIX_RESTING_HEADING_SCALE,
         if (collapseOffScreen) snap<Float>() else tween<Float>(NETFLIX_RAIL_MORPH_MS, easing = NetflixMotionEasing), label = "netflixRowHeading")
@@ -1312,13 +1283,11 @@ private fun NetflixContentRow(
                 // GMC look: cards keep their size; the focused one lifts in place (channels still
                 // open their live preview card).
                 val gmcLift = GmcLook.LiftRows && !item.isIptvChannel()
-                val isExpandedCard by remember(index) { derivedStateOf { index == expandedIndexState.value } }
-                val isFocusedCard by remember(index) { derivedStateOf { index == focusedIndexState.value } }
-                val featured = expanded && !holdingHorizontal && isExpandedCard && !item.isPlaceholder && !gmcLift
+                val featured = expanded && !holdingHorizontal && index == expandedIndex && !item.isPlaceholder && !gmcLift
                 val landscape = if (gmcLift) !restingPoster else featured || (!expanded && !restingPoster)
                 val cardWidth = if (featured) bigCardWidth else if (expanded && !gmcLift) focusedPosterWidth else restingWidth
                 val cardHeight = if (expanded && !gmcLift) bigCardHeight else cardWidth / (if (landscape) (16f / 9f) else (2f / 3f))
-                val gmcFocused = gmcLift && isCurrentRow && isFocusedCard && !item.isPlaceholder
+                val gmcFocused = gmcLift && isCurrentRow && index == focusedItemIndex && !item.isPlaceholder
                 // Glass service/channel tiles brighten on focus instead of casting a shadow (a
                 // shadow would show through the glass).
                 val gmcServiceTile = !item.isPlaceholder && GmcLook.serviceIcon(item) != null
@@ -1425,7 +1394,7 @@ private fun NetflixContentRow(
                     HomeViewAllCard(
                         width = if (expanded && !GmcLook.LiftRows) focusedPosterWidth else restingWidth,
                         isLandscape = (!expanded || GmcLook.LiftRows) && !restingPoster,
-                        isFocused = isCurrentRow && focusedIndexState.value == items.size,
+                        isFocused = isCurrentRow && focusedItemIndex == items.size,
                         enableSystemFocus = false,
                         onClick = onViewAll
                     )
@@ -2196,62 +2165,5 @@ internal fun GmcPerfOverlay(modifier: Modifier = Modifier) {
             .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(6.dp))
             .padding(horizontal = 8.dp, vertical = 4.dp)
     )
-}
-
-// ---- Perf (30 Nov): what one Home row needs from the focus -------------------------------------
-
-/** One row's view of the Home focus; equal values mean the row has nothing to redraw. */
-internal data class NetflixRowFocus(
-    val focused: Boolean,
-    val itemIndex: Int,
-    val collapsesOffScreen: Boolean,
-    val holding: Boolean,
-    val restingItemIndex: Int,
-    val scrollResetRequest: Int,
-)
-
-internal fun netflixRowFocus(
-    focusState: HomeFocusState,
-    rowIndex: Int,
-    category: Category,
-    viewAllIndex: Int,
-): NetflixRowFocus {
-    val inRows = !focusState.isSidebarFocused && !focusState.isHeroFocused
-    val focused = inRows && rowIndex == focusState.currentRowIndex
-    val itemIndex = when {
-        !focused -> -1
-        viewAllIndex >= 0 && focusState.currentItemIndex == viewAllIndex -> viewAllIndex
-        else -> clampHomeItemIndex(category.items, focusState.currentItemIndex)
-    }
-    return NetflixRowFocus(
-        focused = focused,
-        itemIndex = itemIndex,
-        collapsesOffScreen = inRows && rowIndex < focusState.currentRowIndex,
-        holding = focused && focusState.horizontalHold,
-        restingItemIndex = focusState.rowItemIndicesByCategoryId[category.id] ?: 0,
-        scrollResetRequest = focusState.scrollResetRequest,
-    )
-}
-
-/** The ambient background, in its own scope: following the focus redraws only this. */
-@Composable
-private fun GmcHomeAmbient(
-    categories: List<Category>,
-    focusState: HomeFocusState,
-    netflixState: State<NetflixHomeContent>,
-) {
-    val latestCategories = rememberUpdatedState(categories)
-    val url by remember(focusState) {
-        derivedStateOf {
-            val billboard = netflixState.value.billboardItem
-            val item = if (focusState.isHeroFocused || focusState.isSidebarFocused) billboard
-            else latestCategories.value.getOrNull(focusState.currentRowIndex)
-                ?.let { row -> navigableHomeItems(row.items).getOrNull(focusState.currentItemIndex) }
-                ?.takeUnless { it.isPlaceholder || it.isIptvChannel() || it.status?.startsWith("collection:") == true }
-                ?: billboard
-            item?.let { it.backdrop ?: it.image }
-        }
-    }
-    GmcAmbientBackdrop(url)
 }
 
