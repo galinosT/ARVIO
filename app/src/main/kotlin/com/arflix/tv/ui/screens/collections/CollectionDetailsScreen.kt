@@ -90,6 +90,7 @@ import com.arflix.tv.data.repository.SportsRepository
 import com.arflix.tv.ui.components.CardLayoutMode
 import com.arflix.tv.ui.components.LocalBottomBarInset
 import com.arflix.tv.ui.components.MediaCard
+import com.arflix.tv.ui.components.gmcGlass
 import com.arflix.tv.ui.components.movieGenreNameRes
 import com.arflix.tv.ui.components.rememberCatalogueRowLayoutMode
 import com.arflix.tv.ui.components.tvGenreNameRes
@@ -1182,32 +1183,21 @@ private fun CollectionTabChip(
     onClick: () -> Unit
 ) {
     var isFocused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(8.dp)
-    val bg = when {
-        isSelected -> Color.White
-        isFocused -> Color.Transparent
-        else -> Color.Transparent
-    }
+    // GMC: the chosen tab/genre is a glass pill; focus is a bright rim (no white fill).
+    val shape = com.arflix.tv.ui.components.GmcPanel.Pill
     val fg = when {
-        isSelected -> appBackgroundDark()
-        isFocused -> Color.White
-        else -> TextPrimary.copy(alpha = 0.75f)
-    }
-    val borderColor = when {
-        isSelected && isFocused -> Color(0xFF4F7FB0)
-        isFocused -> Color.White
-        else -> Color.Transparent
-    }
-    val borderWidth = when {
-        isSelected && isFocused -> 1.dp
-        isFocused -> 2.dp
-        else -> 0.dp
+        isSelected || isFocused -> Color.White
+        else -> TextPrimary.copy(alpha = 0.72f)
     }
     Box(
         modifier = Modifier
-            .clip(shape)
-            .background(bg)
-            .border(width = borderWidth, color = borderColor, shape = shape)
+            .then(
+                if (isSelected) Modifier.gmcGlass(shape, focused = false) else Modifier
+            )
+            .then(
+                if (isFocused) Modifier.border(1.5.dp, com.arflix.tv.ui.components.GmcPanel.FocusRim, shape)
+                else Modifier
+            )
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .then(if (downFocusRequester != null) Modifier.focusProperties { down = downFocusRequester } else Modifier)
             .onFocusChanged { isFocused = it.isFocused }
@@ -1215,13 +1205,13 @@ private fun CollectionTabChip(
                 blockUp && event.type == KeyEventType.KeyDown && event.key == Key.DirectionUp
             }
             .clickable(onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 7.dp)
+            .padding(horizontal = 20.dp, vertical = 8.dp)
     ) {
         androidx.tv.material3.Text(
             text = label,
             style = ArflixTypography.sectionTitle.copy(
-                fontSize = 13.sp,
-                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
                 letterSpacing = 0.sp
             ),
             color = fg
@@ -1339,8 +1329,13 @@ internal fun CollectionItemsGrid(
     }
 
     Box(Modifier.fillMaxSize().background(appBackgroundDark())) {
+        // GMC (TV): Home's look — the blurred ambient art behind everything, the hero fading into it.
+        if (!isMobile) {
+            com.arflix.tv.ui.components.GmcAmbientBackdrop(previewItem?.let { it.backdrop ?: it.image })
+        }
         CollectionBackdrop(catalog, previewItem, isMobile,
-            collectionSpotlightHeight(isMobile, compact) + 150.dp)
+            collectionSpotlightHeight(isMobile, compact) + 150.dp,
+            gmcFade = !isMobile)
         Column(Modifier.fillMaxSize().padding(top = topContentPadding)) {
         if (isMobile) Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             androidx.compose.material3.IconButton(onClick = onBack) {
@@ -1447,6 +1442,7 @@ internal fun CollectionItemsGrid(
                 MediaCard(
                     item = item,
                     width = cardWidth,
+                    gmcLift = true,
                     isLandscape = !usePosterCards,
                     logoImageUrl = cardLogoUrl,
                     showTitle = true,

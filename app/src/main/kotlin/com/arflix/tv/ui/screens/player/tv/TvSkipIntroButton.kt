@@ -43,6 +43,8 @@ import androidx.tv.material3.Text
 import com.arflix.tv.R
 import com.arflix.tv.data.repository.SkipInterval
 import com.arflix.tv.ui.theme.ArflixTypography
+import com.arflix.tv.ui.components.GmcPanel
+import com.arflix.tv.ui.components.gmcGlass
 import kotlinx.coroutines.delay
 
 /**
@@ -92,8 +94,8 @@ fun TvSkipIntroButton(
         }
     }
 
-    val shape = RoundedCornerShape(16.dp) // match PlayerTextButtonFocusable
-    val scale by animateFloatAsState(if (isFocused) 1.08f else 1f, label = "skip_scale")
+    // GMC: a glass pill. Focus keeps the same glass and only brightens the rim (no fill, no scale).
+    val shape = RoundedCornerShape(percent = 50)
 
     AnimatedVisibility(
         visible = isVisible,
@@ -121,29 +123,21 @@ fun TvSkipIntroButton(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null
                 ) { onSkip() }
-                .graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
-                }
-                .background(
-                    if (isFocused) Color.White else Color.White.copy(alpha = 0.1f),
-                    shape
+                .gmcGlass(shape, focused = false)
+                .then(
+                    if (isFocused) Modifier.border(1.5.dp, GmcPanel.FocusRim, shape)
+                    else Modifier
                 )
-                .border(
-                    width = 1.dp,
-                    color = Color.White.copy(alpha = 0.2f),
-                    shape = shape
-                )
-                .padding(horizontal = 20.dp, vertical = 10.dp),
+                .padding(horizontal = 22.dp, vertical = 11.dp),
             contentAlignment = Alignment.Center
         ) {
             Text(
                 text = skipLabel(interval?.type),
                 style = ArflixTypography.body.copy(
                     fontSize = 14.sp,
-                    fontWeight = if (isFocused) FontWeight.SemiBold else FontWeight.Normal
+                    fontWeight = FontWeight.Bold
                 ),
-                color = if (isFocused) Color.Black else Color.White
+                color = Color.White
             )
         }
     }

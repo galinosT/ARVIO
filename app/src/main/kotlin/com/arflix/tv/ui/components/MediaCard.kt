@@ -116,6 +116,8 @@ fun MediaCard(
     aspectRatioOverride: Float? = null,
     /** GMC: the parent draws the focus (Netflix Home lift); a glass service tile still brightens. */
     glassFocused: Boolean = false,
+    /** GMC: Home's look on its own focus — no rest border or outline, the card lifts with a shadow. */
+    gmcLift: Boolean = false,
 ) {
     // If this is a placeholder card, show skeleton only
     if (item.isPlaceholder) {
@@ -169,6 +171,7 @@ fun MediaCard(
     // A service tile draws its Projectivy logo on glass, never the collection artwork from the row.
     val cardArtwork = if (gmcServiceIcon != null) null else artworkPainter
     val showCollectionTitleOverlay = isCollectionTile && showTitle && !isSportsCollectionTile && gmcServiceIcon == null
+    val gmcLiftOn = gmcLift && !isMobile
     val isGenreCollectionTile = item.collectionGroup == CollectionGroupKind.GENRE
     val rawImageUrl = if (gmcServiceIcon != null) {
         null
@@ -246,14 +249,19 @@ fun MediaCard(
                     fillArtworkHeight -> Modifier.fillMaxHeight()
                     artworkHeight != null -> Modifier.height(artworkHeight)
                     else -> Modifier.aspectRatio(aspectRatio)
-                }),
+                })
+                .then(
+                    if (gmcLiftOn && visualFocused && gmcServiceIcon == null && !com.arflix.tv.util.GmcPerf.noShadows)
+                        Modifier.gmcSoftShadow(shape, GmcLook.CardShadow)
+                    else Modifier
+                ),
             shape = shape,
             // GMC look: service/channel logo tiles are glass, so the ambient background shows through.
             backgroundColor = if (gmcServiceIcon != null) Color.Transparent else ArvioSkin.colors.surface,
-            outlineColor = ArvioSkin.colors.focusOutline,
+            outlineColor = if (gmcLiftOn && gmcServiceIcon == null) Color.Transparent else ArvioSkin.colors.focusOutline,
             outlineWidth = jumpBorderWidth,
-            showRestBorder = true,
-            focusedScale = focusedScale,
+            showRestBorder = !gmcLiftOn,
+            focusedScale = if (gmcLiftOn) GmcLook.FocusScaleSmall else focusedScale,
             pressedScale = 0.97f,
             focusedTransformOriginX = 0.5f,
             animateFocus = animateFocus,
@@ -342,35 +350,22 @@ fun MediaCard(
                     }
                 }
                 if (showCollectionTitleOverlay && !isMobile) {
+                    // GMC: the collection's title sits in a glass pill.
                     Box(
                         modifier = Modifier
                             .align(if (isGenreCollectionTile) Alignment.BottomStart else Alignment.TopStart)
                             .padding(
                                 start = 12.dp,
                                 end = 12.dp,
-                                top = if (isGenreCollectionTile) 12.dp else 12.dp,
+                                top = 12.dp,
                                 bottom = if (isGenreCollectionTile) 14.dp else 12.dp
                             )
-                            .clip(RoundedCornerShape(if (isGenreCollectionTile) 12.dp else 10.dp))
-                            .background(
-                                Color.Black.copy(alpha = if (visualFocused) {
-                                    if (isGenreCollectionTile) 0.72f else 0.62f
-                                } else {
-                                    if (isGenreCollectionTile) 0.58f else 0.52f
-                                })
-                            )
-                            .border(
-                                width = if (visualFocused) {
-                                    if (isGenreCollectionTile) 1.dp else 1.5.dp
-                                } else {
-                                    1.dp
-                                },
-                                color = Color.White.copy(alpha = if (visualFocused) 0.9f else 0.28f),
-                                shape = RoundedCornerShape(if (isGenreCollectionTile) 12.dp else 10.dp)
-                            )
+                            .clip(GmcPanel.Pill)
+                            .background(Color(0xFF0E0A08).copy(alpha = 0.38f), GmcPanel.Pill)
+                            .gmcGlass(GmcPanel.Pill, focused = visualFocused)
                             .padding(
-                                horizontal = if (isGenreCollectionTile) 12.dp else 10.dp,
-                                vertical = if (isGenreCollectionTile) 8.dp else 7.dp
+                                horizontal = if (isGenreCollectionTile) 16.dp else 14.dp,
+                                vertical = if (isGenreCollectionTile) 7.dp else 6.dp
                             )
                     ) {
                         Text(

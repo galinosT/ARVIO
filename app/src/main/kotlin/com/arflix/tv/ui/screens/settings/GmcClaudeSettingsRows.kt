@@ -1,5 +1,6 @@
 package com.arflix.tv.ui.screens.settings
 
+import com.arflix.tv.ui.components.gmcPanel
 import android.content.Context
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -380,8 +381,7 @@ private fun GmcClaudeKeyDialog(currentKey: String, onSave: (String) -> Unit, onD
         Column(
             modifier = Modifier
                 .width(520.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(BackgroundElevated)
+                .gmcPanel(RoundedCornerShape(24.dp))
                 .padding(24.dp)
         ) {
             Text(text = TITLE_KEY, style = ArflixTypography.sectionTitle, color = TextPrimary)
@@ -469,8 +469,7 @@ private fun GmcStatsDialogHost() {
         Column(
             modifier = Modifier
                 .width(560.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(BackgroundElevated)
+                .gmcPanel(RoundedCornerShape(24.dp))
                 .padding(24.dp)
         ) {
             Text(text = TITLE_STATS, style = ArflixTypography.sectionTitle, color = TextPrimary)

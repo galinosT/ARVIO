@@ -88,7 +88,7 @@ fun ListPickerMenu(
         modifier = Modifier
             .fillMaxSize()
             .zIndex(60f)
-            .background(Color.Black.copy(alpha = 0.5f))
+            .background(if (isMobile) Color.Black.copy(alpha = 0.5f) else GmcPanel.Scrim)
             .then(
                 if (isMobile) {
                     Modifier.clickable(
@@ -141,8 +141,8 @@ fun ListPickerMenu(
                     } else {
                         Modifier
                             .padding(top = 110.dp)
-                            .width(420.dp)
-                            .background(BackgroundElevated, RoundedCornerShape(8.dp))
+                            .width(440.dp)
+                            .gmcPanel()
                             .padding(20.dp)
                     }
                 )
@@ -214,19 +214,14 @@ private fun ListChoiceRow(
     isFocused: Boolean,
     onClick: () -> Unit
 ) {
-    val contentColor = if (isFocused) Color.Black else TextPrimary
+    val contentColor = if (isFocused) Color.White else TextPrimary
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(if (isFocused) Color.White else Color.Transparent, RoundedCornerShape(8.dp))
-            .border(
-                width = if (isFocused) 0.dp else 1.dp,
-                color = if (isFocused) Color.Transparent else Color.White.copy(alpha = 0.1f),
-                shape = RoundedCornerShape(8.dp)
-            )
+            .gmcRow(focused = isFocused)
             .heightIn(min = 48.dp)
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 20.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -241,7 +236,7 @@ private fun ListChoiceRow(
                 Icon(
                     imageVector = if (choice.contains) Icons.Default.Check else Icons.Default.Add,
                     contentDescription = null,
-                    tint = if (isFocused) Color.Black else if (choice.contains) TextPrimary else TextSecondary,
+                    tint = if (isFocused) Color.White else if (choice.contains) TextPrimary else TextSecondary,
                     modifier = Modifier.size(22.dp)
                 )
             }
@@ -257,7 +252,7 @@ private fun ListChoiceRow(
                 Text(
                     text = choice.list.provider.label,
                     style = ArflixTypography.caption,
-                    color = if (isFocused) Color.Black.copy(alpha = 0.6f) else TextSecondary
+                    color = if (isFocused) Color.White.copy(alpha = 0.7f) else TextSecondary
                 )
             }
         }

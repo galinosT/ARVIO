@@ -643,7 +643,7 @@ fun StreamSelector(
                             )
                         }
                     } else {
-                        Color.Black
+                        Color.Black.copy(alpha = 0.72f)
                     }
                 )
         ) {
@@ -1044,8 +1044,7 @@ private fun OledSourceSelectorTv(
         modifier = Modifier
             .fillMaxSize()
             .padding(start = 30.dp, top = 26.dp, end = 30.dp, bottom = 24.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(Color.White.copy(alpha = 0.032f), RoundedCornerShape(8.dp))
+            .gmcPanel(RoundedCornerShape(28.dp))
     ) {
         Row(
             modifier = Modifier
@@ -1980,23 +1979,8 @@ private fun SourceFilterChip(
 ) {
     Box(
         modifier = Modifier
-            .clip(CircleShape)
-            .background(
-                when {
-                    isFocused -> Color.White
-                    isSelected -> Color.White.copy(alpha = 0.12f)
-                    else -> OledPanel
-                }
-            )
-            .border(
-                1.dp,
-                when {
-                    isFocused -> Color.White
-                    isSelected -> Color.White.copy(alpha = 0.28f)
-                    else -> OledMutedBorder
-                },
-                CircleShape
-            )
+            .then(if (isSelected) Modifier.gmcGlass(CircleShape, focused = false) else Modifier)
+            .then(if (isFocused) Modifier.border(1.5.dp, GmcPanel.FocusRim, CircleShape) else Modifier)
             .clickable { onClick() }
             .padding(horizontal = 14.dp, vertical = 6.dp)
     ) {
@@ -2006,7 +1990,7 @@ private fun SourceFilterChip(
                 fontSize = 11.sp,
                 fontWeight = if (isSelected || isFocused) FontWeight.Bold else FontWeight.SemiBold
             ),
-            color = if (isFocused) Color.Black else TextPrimary.copy(alpha = if (isSelected) 0.96f else 0.82f),
+            color = if (isFocused) Color.White else TextPrimary.copy(alpha = if (isSelected) 0.96f else 0.82f),
             maxLines = 1
         )
     }
@@ -2131,23 +2115,7 @@ private fun AddonRailItem(
         modifier = Modifier
             .fillMaxWidth()
             .focusProperties { canFocus = false }
-            .clip(RoundedCornerShape(12.dp))
-            .background(
-                when {
-                    isFocused -> Color.White
-                    isSelected -> OledPanelStrong
-                    else -> Color.Transparent
-                },
-                RoundedCornerShape(12.dp)
-            )
-            .border(
-                1.dp,
-                when {
-                    isFocused -> Color.White
-                    else -> Color.Transparent
-                },
-                RoundedCornerShape(12.dp)
-            )
+            .gmcRow(focused = isFocused, current = isSelected)
             .clickable { onClick() }
             .padding(horizontal = 11.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -2158,7 +2126,7 @@ private fun AddonRailItem(
                 fontSize = 12.sp,
                 fontWeight = if (isSelected || isFocused) FontWeight.Bold else FontWeight.Medium
             ),
-            color = if (isFocused) Color.Black else TextPrimary.copy(alpha = if (isSelected) 1f else 0.66f),
+            color = if (isFocused) Color.White else TextPrimary.copy(alpha = if (isSelected) 1f else 0.66f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
@@ -2266,28 +2234,19 @@ private fun OledSourceRow(
             .heightIn(min = 92.dp)
             .padding(horizontal = 3.dp, vertical = 1.dp)
             .focusProperties { canFocus = false }
-            .clip(RoundedCornerShape(8.dp))
+            // GMC: subtle focus — a clear row with a bright rim, white text (no white fill).
+            .clip(RoundedCornerShape(20.dp))
             .background(
-                when {
-                    isFocused -> Color.White
-                    isSelected -> Color.White.copy(alpha = 0.07f)
-                    else -> Color.White.copy(alpha = 0.028f)
-                },
-                RoundedCornerShape(8.dp)
+                if (isFocused || isSelected) Color.Transparent else Color.White.copy(alpha = 0.028f),
+                RoundedCornerShape(20.dp)
             )
-            .then(
-                if (isFocused) {
-                    Modifier.border(1.5.dp, Color.White, RoundedCornerShape(8.dp))
-                } else {
-                    Modifier
-                }
-            )
+            .gmcRow(focused = isFocused, current = isSelected, shape = RoundedCornerShape(20.dp))
             .clickable { onClick() }
             .padding(horizontal = 14.dp, vertical = 12.dp)
     ) {
             Column(Modifier.onSizeChanged { headerHeight = it.height }) {
                 if (isRecent) {
-                    RecentlyPlayedChip(inverted = isFocused)
+                    RecentlyPlayedChip(inverted = false)
                     Spacer(modifier = Modifier.height(5.dp))
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2300,7 +2259,7 @@ private fun OledSourceRow(
                             lineHeight = 17.sp,
                             fontWeight = FontWeight.SemiBold
                         ),
-                        color = if (isFocused) Color.Black else TextPrimary,
+                        color = TextPrimary,
                         modifier = Modifier.weight(1f)
                     )
                     // Selection must not take width away from a wrapped release name.
@@ -2310,13 +2269,13 @@ private fun OledSourceRow(
                             Box(
                                 modifier = Modifier
                                     .size(22.dp)
-                                    .background(if (isFocused) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.14f), CircleShape),
+                                    .background(Color.White.copy(alpha = 0.14f), CircleShape),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Check,
                                     contentDescription = stringResource(R.string.selected),
-                                    tint = if (isFocused) Color.Black else Color.White,
+                                    tint = Color.White,
                                     modifier = Modifier.size(15.dp)
                                 )
                             }
@@ -2330,12 +2289,12 @@ private fun OledSourceRow(
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Medium
                     ),
-                    color = if (isFocused) Color.Black.copy(alpha = 0.65f) else OledMutedText,
+                    color = OledMutedText,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(Modifier.height(8.dp))
-                OledBadgeFlow(presentation, Int.MAX_VALUE, inverted = isFocused)
+                OledBadgeFlow(presentation, Int.MAX_VALUE, inverted = false)
             }
         val description = remember(presentation.stream.description, showAddonStreamDetails) {
             tvAddonStreamDescription(presentation.stream.description, showAddonStreamDetails)
@@ -2345,7 +2304,7 @@ private fun OledSourceRow(
             Text(
                 text = description,
                 style = ArflixTypography.body.copy(fontSize = 12.sp, lineHeight = 16.sp),
-                color = if (isFocused) Color.Black.copy(alpha = 0.8f) else TextSecondary,
+                color = TextSecondary,
                 maxLines = if (isFocused) expandedLines else minOf(3, expandedLines),
                 overflow = TextOverflow.Ellipsis
             )

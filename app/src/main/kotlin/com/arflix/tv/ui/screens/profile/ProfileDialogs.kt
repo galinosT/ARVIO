@@ -1,5 +1,6 @@
 package com.arflix.tv.ui.screens.profile
 
+import com.arflix.tv.ui.components.gmcPanel
 import android.net.Uri
 import android.text.InputType
 import android.view.KeyEvent
@@ -336,7 +337,7 @@ private fun ProfileDialogContent(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.90f)),
+                .background(Color.Black.copy(alpha = 0.6f)),
             contentAlignment = Alignment.Center
         ) {
             if (useMobileLayout) {
@@ -349,9 +350,7 @@ private fun ProfileDialogContent(
                         .widthIn(max = 560.dp)
                         .fillMaxWidth()
                         .heightIn(max = (configuration.screenHeightDp - 24).dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(BackgroundCard)
-                        .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(16.dp))
+                        .gmcPanel(RoundedCornerShape(24.dp))
                         .padding(20.dp),
                     horizontalAlignment = Alignment.Start
                 ) {
@@ -623,8 +622,7 @@ private fun ProfileDialogContent(
                         // Keep a margin above and below: on 720p/1080p TVs the kids controls made
                         // the card touch the screen edges and clipped the Cancel button.
                         .heightIn(max = (configuration.screenHeightDp - 64).dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(BackgroundCard)
+                        .gmcPanel(RoundedCornerShape(28.dp))
                         .padding(start = 28.dp, top = 28.dp, bottom = 28.dp, end = 12.dp),
                     verticalAlignment = Alignment.Top,
                     horizontalArrangement = Arrangement.spacedBy(28.dp)

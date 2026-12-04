@@ -1,4 +1,5 @@
 package com.arflix.tv.ui.screens.settings
+import com.arflix.tv.ui.components.gmcPanel
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.SwapHoriz
@@ -3908,7 +3909,7 @@ private fun QualityFiltersModal(
                     .then(rememberSettingsInputFocusModifier(modalFocusRequester, enabled = true, blocked = false))
                     .width(760.dp)
                     .heightIn(max = 760.dp)
-                    .background(BackgroundElevated, RoundedCornerShape(16.dp))
+                    .gmcPanel(RoundedCornerShape(24.dp))
                     .padding(24.dp)
                     .focusRequester(modalFocusRequester)
                     .focusable()
@@ -4145,7 +4146,7 @@ private fun QualityFilterEditorModal(
                 modifier = Modifier
                     .fillMaxWidth(if (LocalDeviceType.current.isTouchDevice()) 0.92f else 1f)
                     .widthIn(max = 760.dp)
-                    .background(BackgroundElevated, RoundedCornerShape(16.dp))
+                    .gmcPanel(RoundedCornerShape(24.dp))
                     .padding(if (LocalDeviceType.current.isTouchDevice()) 20.dp else 24.dp)
                     .focusRequester(modalFocusRequester)
                     .focusable()
@@ -4321,7 +4322,7 @@ internal fun TraktActivationModal(
                         if (isMobile) Modifier.fillMaxWidth(0.92f).widthIn(max = 520.dp)
                         else Modifier.width(560.dp)
                     )
-                    .background(BackgroundElevated, RoundedCornerShape(16.dp))
+                    .gmcPanel(RoundedCornerShape(24.dp))
                     .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(16.dp))
                     .padding(if (isMobile) 20.dp else 28.dp)
                     .focusRequester(focusRequester)
@@ -4833,7 +4834,7 @@ private fun DiscordActivationModal(
                 Column(
                     modifier = Modifier
                         .width(580.dp)
-                        .background(BackgroundElevated, RoundedCornerShape(16.dp))
+                        .gmcPanel(RoundedCornerShape(24.dp))
                         .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(16.dp))
                         .pointerInput(Unit) {
                             detectTapGestures { /* consume tap events to prevent scrim dismissal */ }
@@ -6683,7 +6684,7 @@ private fun UnknownSourcesModal(
                         if (LocalDeviceType.current.isTouchDevice()) Modifier.fillMaxWidth(0.92f).widthIn(max = 600.dp)
                         else Modifier.width(620.dp)
                     )
-                    .background(BackgroundElevated, RoundedCornerShape(16.dp))
+                    .gmcPanel(RoundedCornerShape(24.dp))
                     .padding(if (LocalDeviceType.current.isTouchDevice()) 20.dp else 28.dp)
                     .focusRequester(focusRequester)
                     .focusable()
@@ -8297,8 +8298,7 @@ private fun AiModelDialog(
                     if (isMobile) Modifier.fillMaxWidth().padding(horizontal = 16.dp)
                     else Modifier.width(480.dp)
                 )
-                .clip(RoundedCornerShape(16.dp))
-                .background(BackgroundElevated)
+                .gmcPanel(RoundedCornerShape(24.dp))
         ) {
             Column(modifier = Modifier.fillMaxWidth().padding(24.dp)) {
                 Text(
@@ -8381,8 +8381,7 @@ private fun AiApiKeyDialog(
                     if (isMobile) Modifier.fillMaxWidth().padding(horizontal = 16.dp)
                     else Modifier.width(520.dp)
                 )
-                .clip(RoundedCornerShape(16.dp))
-                .background(BackgroundElevated)
+                .gmcPanel(RoundedCornerShape(24.dp))
         ) {
             Column(modifier = Modifier.fillMaxWidth().padding(24.dp)) {
                 Text(text = stringResource(R.string.ai_api_key_title), style = ArflixTypography.sectionTitle, color = TextPrimary)
@@ -8492,8 +8491,7 @@ private fun CustomUserAgentDialog(
                     if (isMobile) Modifier.fillMaxWidth().padding(horizontal = 16.dp)
                     else Modifier.width(520.dp)
                 )
-                .clip(RoundedCornerShape(16.dp))
-                .background(BackgroundElevated)
+                .gmcPanel(RoundedCornerShape(24.dp))
         ) {
             Column(modifier = Modifier.fillMaxWidth().padding(24.dp)) {
                 Text(text = stringResource(R.string.custom_user_agent), style = ArflixTypography.sectionTitle, color = TextPrimary)
@@ -9752,7 +9750,7 @@ private fun CatalogDiscoveryTextInputDialog(
                     .widthIn(max = 680.dp)
                     .fillMaxWidth(if (isCompact) 0.92f else 0.76f)
                     .clip(RoundedCornerShape(16.dp))
-                    .background(BackgroundElevated, RoundedCornerShape(16.dp))
+                    .gmcPanel(RoundedCornerShape(24.dp))
                     .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(16.dp))
                     .padding(if (isCompact) 16.dp else 20.dp)
             ) {
@@ -11566,7 +11564,7 @@ private fun AccountDisconnectConfirmDialog(
         Column(
             modifier = Modifier
                 .widthIn(max = 360.dp)
-                .background(BackgroundElevated, RoundedCornerShape(16.dp))
+                .gmcPanel(RoundedCornerShape(24.dp))
                 .clickable(enabled = false) {}
                 .padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally
@@ -12347,7 +12345,7 @@ private fun InputModalLegacy(
             Column(
                 modifier = Modifier
                     .width(550.dp)
-                    .background(BackgroundElevated, RoundedCornerShape(16.dp))
+                    .gmcPanel(RoundedCornerShape(24.dp))
                     .padding(32.dp)
                     .onPreviewKeyEvent { event ->
                         if (event.type == KeyEventType.KeyDown) {
@@ -12707,7 +12705,7 @@ private fun InputModal(
                     .navigationBarsPadding()
                     .imePadding()
                     .heightIn(max = maxDialogHeight)
-                    .background(BackgroundElevated, RoundedCornerShape(16.dp))
+                    .gmcPanel(RoundedCornerShape(24.dp))
                     .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(16.dp))
                     .padding(horizontal = if (isTouchDevice) 16.dp else 20.dp, vertical = 18.dp)
                     .focusRequester(modalFocusRequester)
@@ -13223,7 +13221,7 @@ private fun SubtitlePickerModal(
                         if (LocalDeviceType.current.isTouchDevice()) Modifier.fillMaxWidth(0.92f).widthIn(max = 520.dp)
                         else Modifier.width(520.dp)
                     )
-                    .background(BackgroundElevated, RoundedCornerShape(16.dp))
+                    .gmcPanel(RoundedCornerShape(24.dp))
                     .padding(if (LocalDeviceType.current.isTouchDevice()) 20.dp else 28.dp)
                     .focusRequester(focusRequester)
                     .focusable()
@@ -13347,7 +13345,7 @@ private fun UiModeWarningDialog(
                         if (LocalDeviceType.current.isTouchDevice()) Modifier.fillMaxWidth(0.92f).widthIn(max = 400.dp)
                         else Modifier.width(400.dp)
                     )
-                    .background(BackgroundElevated, RoundedCornerShape(16.dp))
+                    .gmcPanel(RoundedCornerShape(24.dp))
                     .padding(if (LocalDeviceType.current.isTouchDevice()) 20.dp else 28.dp)
                     .focusRequester(focusRequester)
                     .focusable()
@@ -14470,7 +14468,7 @@ private fun CatalogPackImportDialog(
                         if (isTouchDevice) Modifier.fillMaxWidth(0.92f).widthIn(max = 480.dp)
                         else Modifier.width(480.dp)
                     )
-                    .background(BackgroundElevated, RoundedCornerShape(16.dp))
+                    .gmcPanel(RoundedCornerShape(24.dp))
                     .padding(if (isTouchDevice) 20.dp else 28.dp)
                     .focusRequester(focusRequester)
                     .focusable()
@@ -14711,7 +14709,7 @@ private fun CatalogPackDeleteConfirmDialog(
                         if (isTouchDevice) Modifier.fillMaxWidth(0.92f).widthIn(max = 400.dp)
                         else Modifier.width(400.dp)
                     )
-                    .background(BackgroundElevated, RoundedCornerShape(16.dp))
+                    .gmcPanel(RoundedCornerShape(24.dp))
                     .padding(if (isTouchDevice) 20.dp else 28.dp)
                     .focusRequester(focusRequester)
                     .focusable()
@@ -14882,7 +14880,7 @@ private fun YouTubeCollectionModal(
                 modifier = Modifier
                     .then(if (isTouchDevice) Modifier.fillMaxWidth(0.92f).widthIn(max = 640.dp) else Modifier.width(720.dp))
                     .heightIn(max = 620.dp)
-                    .background(BackgroundElevated, RoundedCornerShape(14.dp))
+                    .gmcPanel(RoundedCornerShape(24.dp))
                     .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(14.dp))
                     .padding(horizontal = 20.dp, vertical = 18.dp)
                     .focusRequester(modalFocusRequester)

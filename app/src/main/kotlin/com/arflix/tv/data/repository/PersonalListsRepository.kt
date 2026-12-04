@@ -73,14 +73,21 @@ class PersonalListsRepository @Inject constructor(
             val imdb = mediaRepository.getCachedImdbId(mediaType, tmdbId)
             val isMovie = mediaType == MediaType.MOVIE
             // A free Simkl account cannot have custom lists: no lists, not an error.
-            runCatching { simklListsRepository.ownEditableLists() }.getOrDefault(emptyList())
+            val simklLists = runCatching { simklListsRepository.ownEditableLists() }.getOrDefault(emptyList())
                 .filter { list -> simklListFits(list.mediaType, isMovie) }
+            // Simkl lets two lists share a name (one for movies, one for shows); tell them apart.
+            val repeatedNames = simklLists.groupingBy { it.name.trim().lowercase() }.eachCount()
+                .filterValues { it > 1 }.keys
+            simklLists
                 .map { list ->
                     async {
                         val contains = runCatching {
                             simklListsRepository.listContains(list.id, tmdbId, imdb, isMovie)
                         }.getOrDefault(false)
-                        Choice(UserList(Provider.SIMKL, list.id.toString(), list.name), contains)
+                        val name = if (list.name.trim().lowercase() in repeatedNames) {
+                            "${list.name} · ${simklListTypeLabel(list.mediaType)}"
+                        } else list.name
+                        Choice(UserList(Provider.SIMKL, list.id.toString(), name), contains)
                     }
                 }.awaitAll()
         }
@@ -92,6 +99,16 @@ class PersonalListsRepository @Inject constructor(
             lists.map { list -> Choice(UserList(Provider.WETRAKR, list.id.toString(), list.name), list.id in holding) }
         }
         trakt.await() + mdb.await() + simkl.await() + weTrakr.await()
+    }
+
+    private fun simklListTypeLabel(listType: String): String {
+        val type = listType.lowercase()
+        return when {
+            type.startsWith("movie") -> "Ταινίες"
+            type.startsWith("anime") -> "Anime"
+            type.startsWith("show") || type.startsWith("tv") -> "Σειρές"
+            else -> "Μικτή"
+        }
     }
 
     /** A Simkl list typed for movies takes no shows and the other way round; mixed lists take both. */

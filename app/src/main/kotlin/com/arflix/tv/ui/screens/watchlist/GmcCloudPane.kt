@@ -1,5 +1,6 @@
 package com.arflix.tv.ui.screens.watchlist
 
+import com.arflix.tv.ui.components.gmcPanel
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -244,8 +245,7 @@ private fun CloudKeyDialog(provider: GmcCloud.Provider, current: String, onSave:
         Column(
             Modifier
                 .width(520.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(BackgroundElevated)
+                .gmcPanel(RoundedCornerShape(24.dp))
                 .padding(24.dp)
         ) {
             Text("Κλειδί ${provider.label} (GMC)", color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)

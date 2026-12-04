@@ -1,5 +1,6 @@
 package com.arflix.tv.ui.screens.settings
 
+import com.arflix.tv.ui.components.gmcPanel
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -296,7 +297,7 @@ internal fun AddonDialogFrame(
                         if (isTouchDevice) Modifier.fillMaxWidth(0.92f).widthIn(max = 440.dp)
                         else Modifier.width(tvWidth)
                     )
-                    .background(BackgroundElevated, RoundedCornerShape(16.dp))
+                    .gmcPanel(RoundedCornerShape(24.dp))
                     .verticalScroll(rememberScrollState())
                     .padding(if (isTouchDevice) 20.dp else 24.dp)
                     .focusRequester(focusRequester)
