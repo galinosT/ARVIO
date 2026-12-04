@@ -105,7 +105,19 @@ internal object ServiceHome {
      * genre filter serves) and for an imported folder that holds several catalogs.
      */
     fun supports(catalog: CatalogConfig): Boolean =
-        ServiceGenreFilter.supports(catalog) || isCatalogFolder(catalog)
+        ServiceGenreFilter.supports(catalog) || isCatalogFolder(catalog) || isGmcRowsCollection(catalog)
+
+    /**
+     * GMC (TV): every other collection (channels like Showtime, genres like Thriller,
+     * Documentaries, Explore) opens the same Home-style page as Drama/BBC — hero with Play and
+     * More Info, one row per source ("Showtime · Series") — instead of the old tabbed grid.
+     * Touch devices keep the grid (see the load check, which asks [isCatalogFolder] there).
+     */
+    fun isGmcRowsCollection(catalog: CatalogConfig): Boolean =
+        catalog.kind == CatalogKind.COLLECTION &&
+            catalog.collectionSources.isNotEmpty() &&
+            !ServiceGenreFilter.supports(catalog) &&
+            !com.arflix.tv.data.model.SportsAddonCapabilities.isSportsCollectionCatalogId(catalog.id)
 
     /**
      * A folder from an imported collection with several catalogs in it ("Telugu" holding
@@ -134,7 +146,7 @@ internal object ServiceHome {
      * (a genre row keeps its series or its movie query) and drops rows left with none.
      */
     fun rows(service: CatalogConfig, today: LocalDate, filter: Filter = Filter.ALL): List<Row> {
-        val all = if (isCatalogFolder(service)) folderRows(service) else allRows(service, today)
+        val all = if (isCatalogFolder(service) || isGmcRowsCollection(service)) folderRows(service) else allRows(service, today)
         if (filter == Filter.ALL) return all
         val type = if (filter == Filter.SERIES) "series" else "movie"
         val tab = if (filter == Filter.SERIES) CollectionTab.SERIES else CollectionTab.MOVIES

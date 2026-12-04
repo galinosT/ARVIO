@@ -74,7 +74,7 @@ class PersonalListsRepository @Inject constructor(
             val isMovie = mediaType == MediaType.MOVIE
             // A free Simkl account cannot have custom lists: no lists, not an error.
             val simklLists = runCatching { simklListsRepository.ownEditableLists() }.getOrDefault(emptyList())
-                .filter { list -> simklListFits(list.mediaType, isMovie) }
+                .filter { list -> simklListFits(list.mediaType, isMovie) && gmcSimklListShown(list.name, isMovie) }
             // Simkl lets two lists share a name (one for movies, one for shows); tell them apart.
             val repeatedNames = simklLists.groupingBy { it.name.trim().lowercase() }.eachCount()
                 .filterValues { it > 1 }.keys
@@ -99,6 +99,22 @@ class PersonalListsRepository @Inject constructor(
             lists.map { list -> Choice(UserList(Provider.WETRAKR, list.id.toString(), list.name), list.id in holding) }
         }
         trakt.await() + mdb.await() + simkl.await() + weTrakr.await()
+    }
+
+    /**
+     * GMC: Simkl's own "Recommendations for …" lists never show in Add to list, and a list
+     * named for one kind ("TV Shows Collection", "Movies Collection") only shows for that kind.
+     */
+    private fun gmcSimklListShown(name: String, isMovie: Boolean): Boolean {
+        val n = name.lowercase()
+        if ("recommendation" in n) return false
+        val forMovies = "movie" in n || "film" in n || "ταινί" in n
+        val forShows = "tv show" in n || "tv-show" in n || "series" in n || "shows" in n || "σειρ" in n
+        return when {
+            forMovies && !forShows -> isMovie
+            forShows && !forMovies -> !isMovie
+            else -> true
+        }
     }
 
     private fun simklListTypeLabel(listType: String): String {
