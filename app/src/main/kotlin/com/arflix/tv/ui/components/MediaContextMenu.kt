@@ -154,7 +154,7 @@ fun MediaContextMenu(
                 modifier = Modifier
                     .fillMaxSize()
                     .zIndex(50f)
-                    .background(Color.Black.copy(alpha = 0.5f))
+                    .background(GmcPanel.Scrim)
                     .focusRequester(focusRequester)
                     .focusable()
                     .onPreviewKeyEvent { event ->
@@ -186,8 +186,8 @@ fun MediaContextMenu(
                 Column(
                     modifier = Modifier
                         .padding(top = 110.dp)
-                        .width(360.dp)
-                        .background(BackgroundElevated, RoundedCornerShape(8.dp))
+                        .width(380.dp)
+                        .gmcPanel()
                         .padding(20.dp),
                     horizontalAlignment = Alignment.Start
                 ) {
@@ -204,7 +204,7 @@ fun MediaContextMenu(
                     // Menu items
                     Column(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         menuItems.forEachIndexed { index, item ->
                             ContextMenuItem(
@@ -354,15 +354,7 @@ private fun ContextMenuItem(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .background(
-                if (isFocused) Color.White else Color.Transparent,
-                RoundedCornerShape(8.dp)
-            )
-            .border(
-                width = if (isFocused) 0.dp else 1.dp,
-                color = if (isFocused) Color.Transparent else Color.White.copy(alpha = 0.1f),
-                shape = RoundedCornerShape(8.dp)
-            )
+            .gmcRow(focused = isFocused)
             .heightIn(min = 48.dp)
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 12.dp)
@@ -374,13 +366,13 @@ private fun ContextMenuItem(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = if (isFocused) Color.Black else TextSecondary,
+                tint = if (isFocused) Color.White else TextSecondary,
                 modifier = Modifier.size(22.dp)
             )
             Text(
                 text = label,
                 style = ArflixTypography.body,
-                color = if (isFocused) Color.Black else TextPrimary
+                color = Color.White
             )
         }
     }

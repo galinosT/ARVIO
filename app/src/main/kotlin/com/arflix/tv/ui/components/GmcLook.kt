@@ -558,7 +558,7 @@ fun GmcLook.serviceIconPainter(resId: Int): androidx.compose.ui.graphics.painter
  * on every box, the Mi Box S included.
  */
 object GmcPanel {
-    val Tint = Color(0xFF16100C).copy(alpha = 0.66f)
+    val Tint = Color(0xFF16100C).copy(alpha = 0.76f)
     val Sheen = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.11f), Color.White.copy(alpha = 0.04f)))
     val Rim = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.30f), Color.White.copy(alpha = 0.09f)))
     /** The focused row: no fill change, a bright rim that fades down (the Add to list look). */
@@ -567,7 +567,7 @@ object GmcPanel {
     val Pill = androidx.compose.foundation.shape.RoundedCornerShape(percent = 50)
     val RowShape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
     /** Dims what is behind a modal panel, lighter than ARVIO's black scrim. */
-    val Scrim = Color.Black.copy(alpha = 0.35f)
+    val Scrim = Color.Black.copy(alpha = 0.62f)
 }
 
 /** The glass panel behind a menu, a side panel or a dialog. */
