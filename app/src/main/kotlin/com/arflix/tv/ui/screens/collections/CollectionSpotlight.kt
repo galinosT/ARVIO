@@ -30,6 +30,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -118,13 +120,41 @@ internal fun CollectionBackdrop(
     item: MediaItem?,
     isMobile: Boolean,
     height: Dp,
-    background: Color = appBackgroundDark()
+    background: Color = appBackgroundDark(),
+    /** GMC: the art fades out into the ambient background (alpha mask), as on Home. */
+    gmcFade: Boolean = false,
 ) {
     val context = LocalContext.current
     val backdrop = item?.backdrop?.takeIf(String::isNotBlank)
         ?: catalog?.collectionHeroImageUrl?.takeIf(String::isNotBlank)
     val request = remember(backdrop, context) {
         ImageRequest.Builder(context).data(backdrop).size(1280, 720).crossfade(160).build()
+    }
+    if (gmcFade) {
+        Box(Modifier.fillMaxWidth().height(height).testTag("collection_backdrop")) {
+            if (backdrop != null) {
+                AsyncImage(request, null,
+                    Modifier.fillMaxHeight().fillMaxWidth(0.78f).align(Alignment.CenterEnd)
+                        .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                        .drawWithContent {
+                            drawContent()
+                            drawRect(
+                                Brush.horizontalGradient(
+                                    0f to Color.Transparent, 0.35f to Color.Black.copy(alpha = 0.75f), 0.6f to Color.Black
+                                ),
+                                blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+                            )
+                            drawRect(
+                                Brush.verticalGradient(
+                                    0f to Color.Black, 0.55f to Color.Black.copy(alpha = 0.8f), 1f to Color.Transparent
+                                ),
+                                blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+                            )
+                        },
+                    contentScale = ContentScale.Crop, alignment = BiasAlignment(1f, -0.5f))
+            }
+        }
+        return
     }
     Box(Modifier.fillMaxWidth().height(height).testTag("collection_backdrop")) {
         if (backdrop != null) {

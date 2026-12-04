@@ -170,197 +170,140 @@ fun NextEpisodeOverlay(
                 .focusable(),
             contentAlignment = Alignment.BottomEnd
         ) {
-            // Card positioned at bottom right
-            Box(
+            // GMC: a glass card, bottom right. A ring around Play counts down.
+            val cardShape = RoundedCornerShape(30.dp)
+            Row(
                 modifier = Modifier
                     .padding(48.dp)
-                    .width(500.dp)
-                    .background(
-                        brush = Brush.horizontalGradient(
-                            colors = listOf(
-                                Color.Black.copy(alpha = 0.95f),
-                                BackgroundElevated.copy(alpha = 0.98f)
-                            )
-                        ),
-                        shape = RoundedCornerShape(16.dp)
-                    )
-                    .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(16.dp))
-                    .padding(24.dp)
+                    .width(560.dp)
+                    .gmcPanel(cardShape)
+                    .padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
-                    // Header
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.SkipNext,
-                            contentDescription = null,
-                            tint = Pink,
-                            modifier = Modifier.size(24.dp)
+                Box(
+                    modifier = Modifier
+                        .width(176.dp)
+                        .aspectRatio(16f / 9f)
+                        .clip(RoundedCornerShape(18.dp))
+                ) {
+                    if (episodeImage != null) {
+                        AsyncImage(
+                            model = episodeImage,
+                            contentDescription = episodeTitle,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = stringResource(R.string.next).uppercase(),
-                            style = ArflixTypography.label,
-                            color = Pink
-                        )
-                        Spacer(modifier = Modifier.weight(1f))
-                        Text(
-                            text = stringResource(R.string.component_next_in_seconds, countdown),
-                            style = ArflixTypography.body,
-                            color = TextSecondary
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    // Episode preview
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        // Thumbnail
+                    } else {
                         Box(
                             modifier = Modifier
-                                .width(160.dp)
-                                .aspectRatio(16f / 9f)
-                                .clip(RoundedCornerShape(12.dp))
-                        ) {
-                            if (episodeImage != null) {
-                                AsyncImage(
-                                    model = episodeImage,
-                                    contentDescription = episodeTitle,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                            } else {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .background(BackgroundElevated),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.PlayArrow,
-                                        contentDescription = null,
-                                        tint = TextSecondary,
-                                        modifier = Modifier.size(32.dp)
-                                    )
-                                }
-                            }
-
-                            // Progress bar at bottom
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.BottomCenter)
-                                    .height(4.dp)
-                                    .fillMaxSize()
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxHeight()
-                                        .fillMaxSize()
-                                        .background(Color.White.copy(alpha = 0.3f))
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxHeight()
-                                        .width((160 * progress).dp)
-                                        .background(Pink)
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.width(16.dp))
-
-                        // Episode info
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = showTitle,
-                                style = ArflixTypography.caption,
-                                color = TextSecondary
-                            )
-                            Text(
-                                text = episodeTitle,
-                                style = ArflixTypography.cardTitle,
-                                color = TextPrimary,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = stringResource(R.string.player_season_episode_short, seasonNumber, episodeNumber),
-                                style = ArflixTypography.badge,
-                                color = TextSecondary
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(20.dp))
-
-                    // Buttons
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        // Play button
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .background(
-                                    if (focusedButton == 0) Pink else Color.White.copy(alpha = 0.1f),
-                                    RoundedCornerShape(12.dp)
-                                )
-                                .border(
-                                    width = if (focusedButton == 0) 0.dp else 1.dp,
-                                    color = Color.White.copy(alpha = 0.2f),
-                                    shape = RoundedCornerShape(12.dp)
-                                )
-                                .clickable { playNextOnce() },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.PlayArrow,
-                                    contentDescription = null,
-                                    tint = if (focusedButton == 0) Color.Black else TextSecondary,
-                                    modifier = Modifier.size(24.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = stringResource(R.string.play).uppercase(),
-                                    style = ArflixTypography.button,
-                                    color = if (focusedButton == 0) Color.Black else TextSecondary
-                                )
-                            }
-                        }
-
-                        // Cancel button
-                        Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .background(
-                                    if (focusedButton == 1) Color.White else Color.White.copy(alpha = 0.1f),
-                                    RoundedCornerShape(12.dp)
-                                )
-                                .border(
-                                    width = if (focusedButton == 1) 0.dp else 1.dp,
-                                    color = Color.White.copy(alpha = 0.2f),
-                                    shape = RoundedCornerShape(12.dp)
-                                )
-                                .clickable { cancelOnce() },
+                                .fillMaxSize()
+                                .background(Color.White.copy(alpha = 0.08f)),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = stringResource(R.string.cancel),
-                                tint = if (focusedButton == 1) Color.Black else TextSecondary,
-                                modifier = Modifier.size(24.dp)
+                                imageVector = Icons.Default.PlayArrow,
+                                contentDescription = null,
+                                tint = TextSecondary,
+                                modifier = Modifier.size(32.dp)
                             )
                         }
                     }
+                }
+
+                Spacer(modifier = Modifier.width(16.dp))
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.next).uppercase() + " · " +
+                            stringResource(R.string.player_season_episode_short, seasonNumber, episodeNumber),
+                        style = ArflixTypography.label.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold),
+                        color = Color.White.copy(alpha = 0.6f),
+                        maxLines = 1
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = showTitle,
+                        style = ArflixTypography.cardTitle,
+                        color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (episodeTitle.isNotBlank() && episodeTitle != showTitle) {
+                        Text(
+                            text = episodeTitle,
+                            style = ArflixTypography.caption,
+                            color = Color.White.copy(alpha = 0.75f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = stringResource(R.string.component_next_in_seconds, countdown),
+                        style = ArflixTypography.caption,
+                        color = Color.White.copy(alpha = 0.75f)
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(12.dp))
+
+                // Play with the countdown ring
+                Box(
+                    modifier = Modifier.size(68.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
+                        val stroke = 3.dp.toPx()
+                        val inset = stroke / 2f
+                        val arcSize = androidx.compose.ui.geometry.Size(size.width - stroke, size.height - stroke)
+                        val topLeft = androidx.compose.ui.geometry.Offset(inset, inset)
+                        drawArc(
+                            color = Color.White.copy(alpha = 0.2f),
+                            startAngle = 0f, sweepAngle = 360f, useCenter = false,
+                            topLeft = topLeft, size = arcSize,
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = stroke)
+                        )
+                        drawArc(
+                            color = Color.White,
+                            startAngle = -90f, sweepAngle = 360f * progress, useCenter = false,
+                            topLeft = topLeft, size = arcSize,
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(
+                                width = stroke,
+                                cap = androidx.compose.ui.graphics.StrokeCap.Round
+                            )
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(52.dp)
+                            .gmcGlass(CircleShape, focused = focusedButton == 0, primary = focusedButton == 0)
+                            .clickable { playNextOnce() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.PlayArrow,
+                            contentDescription = stringResource(R.string.play),
+                            tint = gmcGlassContent(focusedButton == 0),
+                            modifier = Modifier.size(26.dp)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.width(10.dp))
+
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .gmcGlass(CircleShape, focused = focusedButton == 1)
+                        .clickable { cancelOnce() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = stringResource(R.string.cancel),
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
             }
         }

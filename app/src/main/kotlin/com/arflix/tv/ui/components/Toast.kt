@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -101,17 +102,11 @@ fun Toast(
                     .padding(bottom = 48.dp)
                     .shadow(
                         elevation = 18.dp,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = GmcPanel.Pill,
                         ambientColor = Color.Black.copy(alpha = 0.32f),
                         spotColor = Color.Black.copy(alpha = 0.32f)
                     )
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(Color(0xE61A1E28))
-                    .border(
-                        width = 1.dp,
-                        color = accentColor.copy(alpha = 0.55f),
-                        shape = RoundedCornerShape(16.dp)
-                    )
+                    .gmcPanel(GmcPanel.Pill)
                     .widthIn(max = 560.dp)
                     .padding(horizontal = 18.dp, vertical = 13.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -120,7 +115,7 @@ fun Toast(
                 Box(
                     modifier = Modifier
                         .size(28.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(CircleShape)
                         .background(iconBgColor),
                     contentAlignment = Alignment.Center
                 ) {

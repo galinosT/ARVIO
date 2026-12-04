@@ -1,5 +1,6 @@
 package com.arflix.tv.ui.screens.settings
 
+import com.arflix.tv.ui.components.gmcPanel
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -157,8 +158,7 @@ private fun GmcDialogFrame(title: String, onDismiss: () -> Unit, content: @Compo
         Column(
             modifier = Modifier
                 .width(600.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(BackgroundElevated)
+                .gmcPanel(RoundedCornerShape(24.dp))
                 .verticalScroll(rememberScrollState())
                 .padding(24.dp)
         ) {

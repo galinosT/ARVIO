@@ -142,7 +142,7 @@ fun ContextMenu(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.56f))
+                    .background(GmcPanel.Scrim)
                     .focusRequester(focusRequester)
                     .focusable()
                     .onPreviewKeyEvent { event ->
@@ -175,8 +175,8 @@ fun ContextMenu(
                 Column(
                     modifier = Modifier
                         .padding(top = 110.dp)
-                        .width(360.dp)
-                        .background(BackgroundElevated, RoundedCornerShape(8.dp))
+                        .width(380.dp)
+                        .gmcPanel()
                         .padding(20.dp),
                     horizontalAlignment = Alignment.Start
                 ) {
@@ -211,7 +211,7 @@ fun ContextMenu(
 
                     // Actions
                     Column(
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         actions.forEachIndexed { index, action ->
                             ContextMenuItem(
@@ -364,16 +364,15 @@ private fun ContextMenuItem(
     isFocused: Boolean,
     onClick: () -> Unit
 ) {
-    val bgColor = if (isFocused) Color.White else Color.Transparent
-    val foreground = if (isFocused) Color.Black else TextPrimary
+    val foreground = if (isFocused) Color.White else TextPrimary
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .background(bgColor, RoundedCornerShape(8.dp))
+            .gmcRow(focused = isFocused)
             .clickable(onClick = onClick)
-            .padding(12.dp),
+            .padding(horizontal = 18.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(

@@ -162,6 +162,9 @@ import com.arflix.tv.data.model.StreamSource
 import com.arflix.tv.ui.screens.details.isAwaitingDebridDownload
 import com.arflix.tv.data.model.Subtitle
 import com.arflix.tv.ui.components.gmcGlass
+import com.arflix.tv.ui.components.gmcPanel
+import com.arflix.tv.ui.components.gmcRow
+import com.arflix.tv.ui.components.GmcPanel
 import com.arflix.tv.ui.components.KeepScreenOn
 import com.arflix.tv.ui.components.LoadingIndicator
 import com.arflix.tv.ui.components.Toast
@@ -3434,7 +3437,7 @@ private fun PlayerScreenContent(args: PlayerScreenArgs, viewModel: PlayerViewMod
         viewModel.gmcCanTranslateSelected()
     }
     LaunchedEffect(gmcCanTranslateSelected) {
-        if (!gmcCanTranslateSelected && subtitleSettingsRow > 3) subtitleSettingsRow = 3
+        if (!gmcCanTranslateSelected && subtitleSettingsRow > 2) subtitleSettingsRow = 2
     }
     val gmcSubtitleSettingsAction: (Int) -> Unit = { row ->
         when (row) {
@@ -4275,13 +4278,19 @@ private fun PlayerScreenContent(args: PlayerScreenArgs, viewModel: PlayerViewMod
                     if (showSubtitleSettings) {
                         return@onKeyEvent when (event.key) {
                             Key.DirectionUp -> {
-                                subtitleSettingsRow = (subtitleSettingsRow - 1).coerceAtLeast(0)
+                                subtitleSettingsRow = when (subtitleSettingsRow) {
+                                    GMC_SETTINGS_ROW_MIDDLE -> 2
+                                    else -> (subtitleSettingsRow - 1).coerceAtLeast(0)
+                                }
                                 true
                             }
                             Key.DirectionDown -> {
-                                subtitleSettingsRow = (subtitleSettingsRow + 1).coerceAtMost(
-                                    if (gmcCanTranslateSelected) GMC_SETTINGS_ROW_TRANSLATE else 3
-                                )
+                                subtitleSettingsRow = when {
+                                    subtitleSettingsRow == 2 -> if (gmcCanTranslateSelected) GMC_SETTINGS_ROW_MIDDLE else 2
+                                    else -> (subtitleSettingsRow + 1).coerceAtMost(
+                                        if (gmcCanTranslateSelected) GMC_SETTINGS_ROW_TRANSLATE else 2
+                                    )
+                                }
                                 true
                             }
                             Key.DirectionLeft -> {
@@ -4289,7 +4298,6 @@ private fun PlayerScreenContent(args: PlayerScreenArgs, viewModel: PlayerViewMod
                                     0 -> subtitleSyncOffsetMs = (subtitleSyncOffsetMs - SUBTITLE_OFFSET_STEP_MS).coerceAtLeast(-MAX_SUBTITLE_OFFSET_MS)
                                     1 -> updateSubtitleSize(subtitleSizePct - 10)
                                     2 -> updateSubtitleVertical(subtitleVerticalPct - 1)
-                                    3 -> stepBilingualSetting(-1)
                                     else -> Unit
                                 }
                                 true
@@ -4299,18 +4307,12 @@ private fun PlayerScreenContent(args: PlayerScreenArgs, viewModel: PlayerViewMod
                                     0 -> subtitleSyncOffsetMs = (subtitleSyncOffsetMs + SUBTITLE_OFFSET_STEP_MS).coerceAtMost(MAX_SUBTITLE_OFFSET_MS)
                                     1 -> updateSubtitleSize(subtitleSizePct + 10)
                                     2 -> updateSubtitleVertical(subtitleVerticalPct + 1)
-                                    3 -> stepBilingualSetting(1)
                                     else -> gmcSubtitleSettingsAction(subtitleSettingsRow)
                                 }
                                 true
                             }
                             Key.Enter, Key.DirectionCenter -> {
-                                if (subtitleSettingsRow == 3) {
-                                    showSubtitleSettings = false
-                                    showBilingualSettingsDialog = true
-                                } else {
-                                    gmcSubtitleSettingsAction(subtitleSettingsRow)
-                                }
+                                gmcSubtitleSettingsAction(subtitleSettingsRow)
                                 true
                             }
                             Key.Back, Key.Escape -> {
@@ -4773,11 +4775,8 @@ private fun PlayerScreenContent(args: PlayerScreenArgs, viewModel: PlayerViewMod
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .padding(top = 16.dp, start = 24.dp)
-                    .background(
-                        color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.72f),
-                        shape = RoundedCornerShape(16.dp)
-                    )
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .gmcPanel(GmcPanel.Pill)
+                    .padding(horizontal = 18.dp, vertical = 9.dp)
                     .zIndex(6f),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -4830,11 +4829,8 @@ private fun PlayerScreenContent(args: PlayerScreenArgs, viewModel: PlayerViewMod
                     // Slide below the scanning pill on the rare frames both are visible
                     // (e.g. a remembered-match toast fired before the scan state cleared).
                     .padding(top = if (hasPlaybackStarted && (uiState.isFindingBestMatch || uiState.isHearingSync)) 60.dp else 16.dp)
-                    .background(
-                        color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.72f),
-                        shape = RoundedCornerShape(16.dp)
-                    )
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .gmcPanel(GmcPanel.Pill)
+                    .padding(horizontal = 18.dp, vertical = 9.dp)
                     .zIndex(6f),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -5078,7 +5074,7 @@ private fun PlayerScreenContent(args: PlayerScreenArgs, viewModel: PlayerViewMod
         if (!isTouchDevice && !isInPipMode) {
             // Netflix-style Controls Overlay
             AnimatedVisibility(
-                visible = hasPlaybackStarted && showControls && !showSubtitleMenu && !showSourceMenu && !isInPipMode,
+                visible = hasPlaybackStarted && showControls && !showSubtitleMenu && !showSourceMenu && !showSubtitleSettings && !isInPipMode,
                 enter = fadeIn(androidx.compose.animation.core.tween(150)),
                 exit = fadeOut(androidx.compose.animation.core.tween(200))
             ) {
@@ -5196,19 +5192,23 @@ private fun PlayerScreenContent(args: PlayerScreenArgs, viewModel: PlayerViewMod
                     // against bright content. Issue #97.
                     // GMC look (TV): the controls sit in one floating glass panel.
                     val gmcGlassPanel = !isTouchDevice && com.arflix.tv.ui.components.GmcLook.GlassFocus
-                    val gmcPanelShape = RoundedCornerShape(32.dp)
+                    val gmcPanelShape = RoundedCornerShape(percent = 50)
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .align(Alignment.BottomCenter)
                             .then(
                                 if (gmcGlassPanel) Modifier
-                                    .padding(start = 48.dp, end = 48.dp, bottom = 28.dp)
-                                    .clip(gmcPanelShape)
-                                    .background(Color(0xFF15100C).copy(alpha = 0.58f))
-                                    .background(com.arflix.tv.ui.components.GmcLook.GlassFill)
-                                    .border(1.dp, com.arflix.tv.ui.components.GmcLook.GlassStroke, gmcPanelShape)
-                                    .padding(start = 28.dp, end = 28.dp, top = 18.dp, bottom = 16.dp)
+                                    .background(
+                                        Brush.verticalGradient(
+                                            colorStops = arrayOf(
+                                                0.0f to Color.Transparent,
+                                                0.45f to Color.Black.copy(alpha = 0.25f),
+                                                1.0f to Color.Black.copy(alpha = 0.6f)
+                                            )
+                                        )
+                                    )
+                                    .padding(start = 56.dp, end = 56.dp, top = 40.dp, bottom = 26.dp)
                                 else Modifier
                                     .background(
                                         Brush.verticalGradient(
@@ -5232,7 +5232,11 @@ private fun PlayerScreenContent(args: PlayerScreenArgs, viewModel: PlayerViewMod
                         // the Material minimum touch-target of 48dp. Phone keeps the compact
                         // left-aligned layout to fit vertical orientation. Issue #97.
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = if (gmcGlassPanel) Modifier
+                                .align(Alignment.CenterHorizontally)
+                                .gmcPanel(gmcPanelShape)
+                                .padding(horizontal = 14.dp, vertical = 8.dp)
+                            else Modifier.fillMaxWidth(),
                             horizontalArrangement = if (isTablet || gmcGlassPanel) Arrangement.Center else Arrangement.Start,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -5242,47 +5246,49 @@ private fun PlayerScreenContent(args: PlayerScreenArgs, viewModel: PlayerViewMod
                             val smallBtn = when {
                                 isTablet -> 36.dp
                                 isPhone -> 24.dp
-                                gmcGlassPanel -> 38.dp
+                                gmcGlassPanel -> 32.dp
                                 else -> 28.dp
                             }
                             val smallIcon = when {
                                 isTablet -> 22.dp
                                 isPhone -> 17.dp
-                                gmcGlassPanel -> 20.dp
+                                gmcGlassPanel -> 18.dp
                                 else -> 19.dp
                             }
                             val midBtn = when {
                                 isTablet -> 40.dp
                                 isPhone -> 28.dp
-                                gmcGlassPanel -> 44.dp
+                                gmcGlassPanel -> 32.dp
                                 else -> 30.dp
                             }
                             val midIcon = when {
                                 isTablet -> 24.dp
                                 isPhone -> 20.dp
-                                gmcGlassPanel -> 24.dp
+                                gmcGlassPanel -> 19.dp
                                 else -> 22.dp
                             }
                             val bigBtn = when {
                                 isTablet -> 48.dp
                                 isPhone -> 34.dp
-                                gmcGlassPanel -> 58.dp
+                                gmcGlassPanel -> 44.dp
                                 else -> 38.dp
                             }
                             val bigIcon = when {
                                 isTablet -> 30.dp
                                 isPhone -> 26.dp
-                                gmcGlassPanel -> 30.dp
+                                gmcGlassPanel -> 24.dp
                                 else -> 28.dp
                             }
                             val gap = when {
                                 isTablet -> 16.dp
                                 isPhone -> 10.dp
+                                gmcGlassPanel -> 9.dp
                                 else -> 14.dp
                             }
                             val wideGap = when {
                                 isTablet -> 20.dp
                                 isPhone -> 14.dp
+                                gmcGlassPanel -> 12.dp
                                 else -> 18.dp
                             }
 
@@ -5459,7 +5465,7 @@ private fun PlayerScreenContent(args: PlayerScreenArgs, viewModel: PlayerViewMod
                         }
 
 
-                        Spacer(modifier = Modifier.height(if (isTouchDevice) 4.dp else 6.dp))
+                        Spacer(modifier = Modifier.height(if (isTouchDevice) 4.dp else if (gmcGlassPanel) 16.dp else 6.dp))
 
                         // Preview overlays the controls; entering/exiting seek must not move them.
                         if (seekThumbnailsEnabled && isControlScrubbing && duration > 0L && !isCasting && !args.isLiveStream) {
@@ -5614,7 +5620,7 @@ private fun PlayerScreenContent(args: PlayerScreenArgs, viewModel: PlayerViewMod
                 visible = showSubtitleSettings && hasPlaybackStarted,
                 enter = fadeIn(animTween(150)),
                 exit = fadeOut(animTween(150)),
-                modifier = Modifier.align(Alignment.Center).zIndex(8f)
+                modifier = Modifier.align(Alignment.CenterEnd).zIndex(8f)
             ) {
                 PlayerSubtitleSettingsPanel(
                     selectedRow = subtitleSettingsRow,
@@ -5637,10 +5643,7 @@ private fun PlayerScreenContent(args: PlayerScreenArgs, viewModel: PlayerViewMod
                     bilingualValue = com.arflix.tv.ui.screens.player.subtitles.bilingual.bilingualSummaryValue(bilingualSettings),
                     onBilingualPrevious = { stepBilingualSetting(-1) },
                     onBilingualNext = { stepBilingualSetting(1) },
-                    onOpenBilingualSettings = {
-                        showSubtitleSettings = false
-                        showBilingualSettingsDialog = true
-                    },
+                    onOpenBilingualSettings = null,
                 )
             }
 
@@ -6140,7 +6143,7 @@ private fun PlayerIconButton(
     var focused by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(if (focused) (if (gmcGlass) 1.1f else 1.15f) else 1f, label = "iconScale")
     // GMC look: liquid-glass round buttons; the big play button is the solid white one.
-    val primary = gmcGlass && size >= 52.dp
+    val primary = gmcGlass && size >= 44.dp
 
     Box(
         modifier = Modifier
@@ -6739,20 +6742,21 @@ private fun SubtitleMenu(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.6f))
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(Color.Black.copy(alpha = 0.10f), Color.Black.copy(alpha = 0.45f))
+                    )
+                )
                 .clickable { onClose() },
             contentAlignment = Alignment.CenterEnd
         ) {
             Column(
                 modifier = Modifier
-                    .width(480.dp)
-                    .padding(end = 32.dp)
-                    .background(
-                        Color.Black.copy(alpha = 0.85f),
-                        RoundedCornerShape(16.dp)
-                    )
-                    .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(16.dp))
-                    .padding(16.dp)
+                    .padding(top = 28.dp, end = 28.dp, bottom = 28.dp)
+                    .width(540.dp)
+                    .fillMaxHeight()
+                    .gmcPanel(RoundedCornerShape(28.dp))
+                    .padding(horizontal = 18.dp, vertical = 20.dp)
                     .clickable(enabled = false) {}
             ) {
                 Row(
@@ -6784,7 +6788,7 @@ private fun SubtitleMenu(
                     )
                 }
 
-                Box(modifier = Modifier.height(300.dp)) {
+                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                     if (activeTab == 0) {
                         // Two-panel layout: language list (left) | tracks for selected language (right)
                         Row(modifier = Modifier.fillMaxSize()) {
@@ -6792,7 +6796,7 @@ private fun SubtitleMenu(
                             LazyColumn(
                                 state = langListState,
                                 modifier = Modifier
-                                    .width(150.dp)
+                                    .width(170.dp)
                                     .fillMaxHeight(),
                                 verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
@@ -7329,23 +7333,19 @@ private fun TabButton(
     Box(
         modifier = modifier
             .clickable { onClick() }
-            .background(
-                if (isSelected) Color.White.copy(alpha = 0.2f) else Color.Transparent,
-                RoundedCornerShape(16.dp)
-            )
             .then(
-                if (isSelected) Modifier.border(1.dp, Color.White, RoundedCornerShape(16.dp))
+                if (isSelected) Modifier.gmcGlass(GmcPanel.Pill, focused = false)
                 else Modifier
             )
-            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .padding(horizontal = 18.dp, vertical = 8.dp)
     ) {
         Text(
             text = text,
             style = ArflixTypography.body.copy(
-                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                fontWeight = FontWeight.Bold,
                 fontSize = 14.sp
             ),
-            color = Color.White
+            color = if (isSelected) Color.White else Color.White.copy(alpha = 0.7f)
         )
     }
 }
@@ -7365,20 +7365,17 @@ private fun TrackMenuItem(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .gmcRow(focused = isFocused, current = isSelected, shape = GmcPanel.RowShape)
             .clickable { onClick() }
-            .background(
-                if (isFocused) Color.White else Color.Transparent,
-                RoundedCornerShape(8.dp)
-            )
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = label,
-                style = ArflixTypography.body.copy(fontSize = 14.sp),
-                color = if (isFocused) Color.Black else Color.White
+                style = ArflixTypography.body.copy(fontSize = 14.sp, fontWeight = FontWeight.Bold),
+                color = Color.White
             )
             if (subtitle != null) {
                 Text(
@@ -7387,14 +7384,14 @@ private fun TrackMenuItem(
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold
                     ),
-                    color = if (isFocused) Color.Black.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.85f)
+                    color = Color.White.copy(alpha = 0.72f)
                 )
             }
             if (subtitleDetail != null) {
                 Text(
                     text = subtitleDetail,
                     style = ArflixTypography.caption.copy(fontSize = 10.sp),
-                    color = if (isFocused) Color.Black.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.5f)
+                    color = Color.White.copy(alpha = 0.5f)
                 )
             }
         }
@@ -7403,7 +7400,7 @@ private fun TrackMenuItem(
             Icon(
                 imageVector = Icons.Default.Check,
                 contentDescription = stringResource(R.string.selected),
-                tint = if (isFocused) Color.Black else Color.White,
+                tint = Color.White,
                 modifier = Modifier.size(18.dp)
             )
         }
@@ -7421,22 +7418,15 @@ private fun LangPanelItem(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(
-                when {
-                    isFocused -> Color.White
-                    isActivePanel -> Color.White.copy(alpha = 0.12f)
-                    else -> Color.Transparent
-                },
-                RoundedCornerShape(8.dp)
-            )
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .gmcRow(focused = isFocused, current = isActivePanel)
+            .padding(horizontal = 14.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Text(
             text = name,
             style = ArflixTypography.body.copy(fontSize = 13.sp),
-            color = if (isFocused) Color.Black else Color.White,
+            color = Color.White,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
@@ -7446,7 +7436,7 @@ private fun LangPanelItem(
             Box(
                 modifier = Modifier
                     .background(
-                        if (isFocused) Color.Black.copy(alpha = 0.2f) else Color.White.copy(alpha = 0.15f),
+                        Color.White.copy(alpha = 0.16f),
                         RoundedCornerShape(12.dp)
                     )
                     .padding(horizontal = 5.dp, vertical = 1.dp)
@@ -7454,14 +7444,14 @@ private fun LangPanelItem(
                 Text(
                     text = "$count",
                     style = ArflixTypography.caption.copy(fontSize = 10.sp),
-                    color = if (isFocused) Color.Black else Color.White
+                    color = Color.White
                 )
             }
         } else if (isSelected) {
             Icon(
                 imageVector = Icons.Default.Check,
                 contentDescription = null,
-                tint = if (isFocused) Color.Black else Color.White,
+                tint = Color.White,
                 modifier = Modifier.size(14.dp)
             )
         }
@@ -8365,17 +8355,18 @@ private fun PlayerSubtitleSettingsPanel(
 
     Column(
         modifier = Modifier
-            .width(280.dp)
-            .background(Color.Black.copy(alpha = 0.92f), RoundedCornerShape(16.dp))
-            .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(16.dp))
-            .padding(horizontal = 20.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+            .padding(top = 28.dp, end = 28.dp, bottom = 28.dp)
+            .width(380.dp)
+            .fillMaxHeight()
+            .gmcPanel(RoundedCornerShape(28.dp))
+            .padding(horizontal = 16.dp, vertical = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Text(
             text = stringResource(R.string.subtitle_settings_title),
-            style = ArflixTypography.sectionTitle.copy(fontSize = 16.sp),
+            style = ArflixTypography.sectionTitle.copy(fontSize = 18.sp, fontWeight = FontWeight.ExtraBold),
             color = Color.White,
-            modifier = Modifier.padding(bottom = 6.dp)
+            modifier = Modifier.padding(start = 8.dp, bottom = 8.dp)
         )
         PlayerSubtitleSettingRow(
             label = stringResource(R.string.subtitle_delay),
@@ -8459,17 +8450,17 @@ private fun GmcSubtitleActionRow(label: String, selected: Boolean, accent: Color
     Text(
         text = label,
         style = ArflixTypography.body.copy(fontWeight = FontWeight.Bold, fontSize = 14.sp),
-        color = if (selected) accent else Color.White,
+        color = Color.White,
         maxLines = 1,
         modifier = Modifier
             .fillMaxWidth()
-            .background(if (selected) Color.White.copy(alpha = 0.08f) else Color.Transparent, RoundedCornerShape(12.dp))
+            .gmcRow(focused = selected)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 onClick = onClick
             )
-            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .padding(horizontal = 18.dp, vertical = 11.dp)
     )
 }
 
@@ -8485,53 +8476,34 @@ private fun PlayerSubtitleSettingRow(
     onIncrease: () -> Unit,
     onValueClick: (() -> Unit)? = null,
 ) {
-    val rowBg = if (selected) Color.White.copy(alpha = 0.08f) else Color.Transparent
-    val valueColor = if (selected) accent else Color.White
-
-    Column(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(rowBg, RoundedCornerShape(12.dp))
+            .gmcRow(focused = selected)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 onClick = onClick
             )
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+            .padding(start = 18.dp, end = 8.dp, top = 7.dp, bottom = 7.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             text = label,
-            style = ArflixTypography.label.copy(fontWeight = FontWeight.Normal),
-            color = Color.White.copy(alpha = 0.55f)
+            style = ArflixTypography.label.copy(fontWeight = FontWeight.Bold, fontSize = 14.sp),
+            color = if (selected) Color.White else Color.White.copy(alpha = 0.72f),
+            maxLines = 1,
+            modifier = Modifier.weight(1f)
         )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .background(Color.White.copy(alpha = 0.12f), RoundedCornerShape(16.dp))
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = onDecrease
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = "−",
-                    style = ArflixTypography.body.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold),
-                    color = Color.White
-                )
-            }
-            Text(
-                text = value,
-                style = ArflixTypography.body.copy(fontWeight = FontWeight.Bold, fontSize = 16.sp),
-                color = valueColor,
-                modifier = if (onValueClick != null) {
+        GmcSettingStepButton("−", selected, onDecrease)
+        Text(
+            text = value,
+            style = ArflixTypography.body.copy(fontWeight = FontWeight.ExtraBold, fontSize = 16.sp),
+            color = Color.White,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            maxLines = 1,
+            modifier = Modifier.width(66.dp).then(
+                if (onValueClick != null) {
                     Modifier.clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -8541,24 +8513,33 @@ private fun PlayerSubtitleSettingRow(
                     Modifier
                 }
             )
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .background(Color.White.copy(alpha = 0.12f), RoundedCornerShape(16.dp))
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = onIncrease
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = "+",
-                    style = ArflixTypography.body.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold),
-                    color = Color.White
-                )
-            }
-        }
+        )
+        GmcSettingStepButton("+", selected, onIncrease)
+    }
+}
+
+/** GMC: −/+ in the subtitle settings — glass circles, a bit lighter on the focused row. */
+@Composable
+private fun GmcSettingStepButton(symbol: String, rowFocused: Boolean, onClick: () -> Unit) {
+    val shape = CircleShape
+    Box(
+        modifier = Modifier
+            .size(34.dp)
+            .clip(shape)
+            .background(Color.White.copy(alpha = if (rowFocused) 0.10f else 0.13f), shape)
+            .border(1.dp, Color.White.copy(alpha = if (rowFocused) 0.22f else 0.30f), shape)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = symbol,
+            style = ArflixTypography.body.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold),
+            color = Color.White
+        )
     }
 }
 

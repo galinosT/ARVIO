@@ -1,5 +1,6 @@
 package com.arflix.tv.ui.screens.profile
 
+import com.arflix.tv.ui.components.gmcPanel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -142,7 +143,7 @@ fun PinEntryDialog(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.90f))
+                .background(Color.Black.copy(alpha = 0.6f))
                 .navigationBarsPadding()
                 .imePadding()
                 .onPreviewKeyEvent { event ->
@@ -171,9 +172,7 @@ fun PinEntryDialog(
                 modifier = Modifier
                     .padding(horizontal = 24.dp)
                     .widthIn(min = 320.dp, max = 360.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(BackgroundElevated)
-                    .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(16.dp))
+                    .then(Modifier.gmcPanel(RoundedCornerShape(28.dp)))
                     .padding(horizontal = 24.dp, vertical = 28.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(16.dp)

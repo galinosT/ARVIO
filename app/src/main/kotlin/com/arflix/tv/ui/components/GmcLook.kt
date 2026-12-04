@@ -5,6 +5,7 @@ import android.os.Build
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -14,6 +15,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.graphicsLayer
@@ -549,3 +551,44 @@ fun GmcLook.serviceIconPainter(resId: Int): androidx.compose.ui.graphics.painter
     }
 }
 
+
+/*
+ * GMC phase 2 (Dec 2026): menus, side panels and dialogs in the same painted glass.
+ * Only a tint, a sheen and a rim — nothing reads the backdrop — so it costs next to nothing
+ * on every box, the Mi Box S included.
+ */
+object GmcPanel {
+    val Tint = Color(0xFF16100C).copy(alpha = 0.66f)
+    val Sheen = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.11f), Color.White.copy(alpha = 0.04f)))
+    val Rim = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.30f), Color.White.copy(alpha = 0.09f)))
+    /** The focused row: no fill change, a bright rim that fades down (the Add to list look). */
+    val FocusRim = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.95f), Color.White.copy(alpha = 0.28f)))
+    val Shape = androidx.compose.foundation.shape.RoundedCornerShape(22.dp)
+    val Pill = androidx.compose.foundation.shape.RoundedCornerShape(percent = 50)
+    val RowShape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
+    /** Dims what is behind a modal panel, lighter than ARVIO's black scrim. */
+    val Scrim = Color.Black.copy(alpha = 0.35f)
+}
+
+/** The glass panel behind a menu, a side panel or a dialog. */
+fun Modifier.gmcPanel(shape: androidx.compose.ui.graphics.Shape = GmcPanel.Shape): Modifier =
+    this.clip(shape)
+        .background(GmcPanel.Tint, shape)
+        .background(GmcPanel.Sheen, shape)
+        .border(1.dp, GmcPanel.Rim, shape)
+
+/**
+ * A row inside a menu or panel: when [focused] a see-through pill with a bright rim; when only
+ * [current] (the item in use) a faint fill. Text stays white in every state.
+ */
+fun Modifier.gmcRow(
+    focused: Boolean,
+    current: Boolean = false,
+    shape: androidx.compose.ui.graphics.Shape = GmcPanel.Pill,
+): Modifier = when {
+    focused -> this.clip(shape)
+        .background(Color.White.copy(alpha = 0.08f), shape)
+        .border(1.25.dp, GmcPanel.FocusRim, shape)
+    current -> this.clip(shape).background(Color.White.copy(alpha = 0.07f), shape)
+    else -> this
+}
