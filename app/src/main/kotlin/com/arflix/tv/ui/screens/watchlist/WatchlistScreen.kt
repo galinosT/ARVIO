@@ -36,6 +36,13 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import com.arflix.tv.ui.components.GmcLook
+import com.arflix.tv.ui.components.GmcPanel
+import com.arflix.tv.ui.components.gmcGlass
+import com.arflix.tv.ui.components.gmcPanel
+import com.arflix.tv.ui.components.gmcRow
+import com.arflix.tv.ui.components.gmcSoftShadow
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -148,7 +155,7 @@ fun WatchlistScreen(
     val touch = LocalDeviceType.current.isTouchDevice()
     val haptic = LocalHapticFeedback.current
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val poster = rememberCardLayoutMode() == CardLayoutMode.POSTER
+    val cardLayoutPoster = rememberCardLayoutMode() == CardLayoutMode.POSTER
     val scrollScope = rememberCoroutineScope()
     var section by rememberSaveable(openCalendar) { mutableStateOf(if (openCalendar) LibrarySection.CALENDAR else LibrarySection.WATCHLISTS) }
     // GMC: the Calendar and Homeserver tabs can be switched off in Settings → Interface.
@@ -165,6 +172,8 @@ fun WatchlistScreen(
         }
     }
     val calendarMode = section == LibrarySection.CALENDAR
+    // GMC: Watchlists are always posters; the other tabs follow the card layout setting.
+    val poster = cardLayoutPoster || section == LibrarySection.WATCHLISTS
     val cloudProvider = when (section) {
         LibrarySection.CLOUD -> com.arflix.tv.data.gmc.GmcCloud.Provider.PREMIUMIZE
         LibrarySection.TORBOX -> com.arflix.tv.data.gmc.GmcCloud.Provider.TORBOX
@@ -861,7 +870,7 @@ internal fun OledControl(
     // Phone/tablet (compact): selected tab is a white pill with black text.
     // TV keeps the elevated dark treatment; focus uses the accent color.
     val isPhoneSelected = selected && compact
-    val foreground = if(focused) { if(accent.luminance() > .4f) Color.Black else Color.White } else if(isPhoneSelected) Color.Black else Color.White
+    val foreground = if (!touch) Color.White else if(focused) { if(accent.luminance() > .4f) Color.Black else Color.White } else if(isPhoneSelected) Color.Black else Color.White
     val haptic = LocalHapticFeedback.current
     val background by animateColorAsState(if(focused) accent else if(isPhoneSelected) Color.White else if(selected) BackgroundElevated else Color.Transparent, tween(if (touch) 220 else 120), label = "library-control")
     val pressSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
@@ -869,15 +878,15 @@ internal fun OledControl(
         modifier
             .then(if (touch) Modifier.mobilePressScale(pressSource, 0.95f).sizeIn(minWidth = 48.dp, minHeight = 48.dp) else Modifier)
             .onFocusChanged { focused = it.isFocused }
-            .clip(if(compact) CircleShape else RoundedCornerShape(8.dp))
-            .background(background)
+            .then(if (touch) Modifier.clip(if(compact) CircleShape else RoundedCornerShape(8.dp)).background(background)
+                else Modifier.gmcRow(focused = focused, current = selected, shape = GmcPanel.Pill))
             .clickable(interactionSource = pressSource, indication = androidx.compose.foundation.LocalIndication.current) {
                 if (compact && !selected) {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 }
                 onClick()
             }
-            .padding(horizontal = if(compact) 10.dp else 12.dp, vertical = if(compact) 8.dp else 11.dp),
+            .padding(horizontal = if(compact) 10.dp else 16.dp, vertical = if(compact) 8.dp else 10.dp),
         contentAlignment = Alignment.CenterStart
     ) {
         if(label == "⌕") {
@@ -993,24 +1002,34 @@ private fun OledSources(
 @Composable
 private fun OledCollection(source: WatchlistSourceItem, cover: String?, width: Dp, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
-    val accent = resolveAccentColor(Color.White)
     val touch = LocalDeviceType.current.isTouchDevice()
     val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-    Column(Modifier.width(width).onFocusChanged { focused = it.isFocused }
+    val shape = RoundedCornerShape(if (touch) 14.dp else 22.dp)
+    val lift by animateFloatAsState(if (focused && !touch) 1.06f else 1f, tween(160), label = "list-lift")
+    // GMC: the artwork of one of the shows in the list fills the card; the title sits on a glass pill.
+    Box(Modifier.width(width).padding(if (touch) 0.dp else 6.dp)
+        .graphicsLayer { scaleX = lift; scaleY = lift }
         .then(if (touch) Modifier.mobilePressScale(press) else Modifier)
-        .clip(RoundedCornerShape(if (touch) 14.dp else 8.dp))
-        .clickable(interactionSource = press, indication = androidx.compose.foundation.LocalIndication.current, onClick = onClick)) {
-        // TV keeps the stacked-card hint; on phones it read as a stray grey bar above the artwork.
-        Box(Modifier.fillMaxWidth().padding(top = if (touch) 0.dp else 5.dp)) {
-            if (!touch) Box(Modifier.padding(horizontal = 10.dp).offset(y = (-5).dp).fillMaxWidth().height(8.dp).background(BackgroundElevated, RoundedCornerShape(8.dp)))
-            AsyncImage(cover, source.title, modifier = Modifier.fillMaxWidth().aspectRatio(2.2f).clip(RoundedCornerShape(if (touch) 14.dp else 8.dp)).background(BackgroundCard), contentScale = ContentScale.Crop)
+        .then(if (focused && !touch) Modifier.gmcSoftShadow(shape, GmcLook.CardShadow) else Modifier)
+        .onFocusChanged { focused = it.isFocused }
+        .clip(shape)
+        .clickable(interactionSource = press, indication = null, onClick = onClick)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(1.9f).background(BackgroundCard)) {
+            AsyncImage(cover, source.title, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
+                0.35f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.78f))))
+            Column(Modifier.align(Alignment.BottomStart).padding(14.dp).fillMaxWidth()) {
+                Box(Modifier.clip(GmcPanel.Pill).background(Color(0xFF0E0A08).copy(alpha = 0.38f), GmcPanel.Pill)
+                    .gmcGlass(GmcPanel.Pill, focused = focused && !touch)
+                    .padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    Text(source.title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Text(source.subtitle ?: tr("Personal list"), color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp, top = 5.dp))
+            }
         }
-        Column(Modifier.fillMaxWidth().background(if(focused) accent else Color.Black).padding(horizontal = if (touch) 2.dp else 10.dp, vertical = 10.dp)) {
-            val ink = if(focused && accent.luminance() > .4f) Color.Black else Color.White
-            Text(source.title, color = ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = if (touch) 2 else 1,
-                lineHeight = 21.sp, overflow = TextOverflow.Ellipsis)
-            Text(source.subtitle ?: tr("Personal list"), color = ink.copy(alpha = .7f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
+        if (focused && !touch) Box(Modifier.matchParentSize().border(1.5.dp, GmcPanel.FocusRim, shape))
     }
 }
 
@@ -1043,7 +1062,7 @@ private fun OledDrawer(title: String, close: () -> Unit, content: @Composable Co
                 Modifier
                     .fillMaxSize()
                     .graphicsLayer { alpha = enter.value.coerceIn(0f, 1f) }
-                    .background(Color.Black.copy(alpha = 0.65f))
+                    .background(if (touch) Color.Black.copy(alpha = 0.65f) else GmcPanel.Scrim)
                     .pointerInput(close) {
                         detectTapGestures { close() }
                     }
@@ -1070,7 +1089,7 @@ private fun OledDrawer(title: String, close: () -> Unit, content: @Composable Co
                                 .fillMaxHeight()
                                 .widthIn(max = 340.dp)
                                 .fillMaxWidth()
-                                .background(BackgroundDark)
+                                .gmcPanel(RoundedCornerShape(topStart = 28.dp, bottomStart = 28.dp))
                                 .pointerInput(Unit) {
                                     detectTapGestures { }
                                 }
