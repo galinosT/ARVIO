@@ -1,6 +1,8 @@
 package com.arflix.tv.ui.screens.watchlist
 
 import com.arflix.tv.ui.components.gmcPanel
+import com.arflix.tv.ui.components.gmcRow
+import androidx.compose.foundation.layout.heightIn
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -192,8 +194,7 @@ private fun CloudMessage(text: String) {
 @Composable
 private fun CloudRow(item: GmcCloud.Item, resumeMs: Long, busy: Boolean, modifier: Modifier, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
-    val accent = resolveAccentColor(Color.White)
-    val foreground = if (focused) { if (accent.luminance() > .4f) Color.Black else Color.White } else Color.White
+    val foreground = Color.White
     val date = remember(item.createdAt) {
         if (item.createdAt > 0) SimpleDateFormat("d MMM yyyy", Locale("el")).format(Date(item.createdAt * 1000)) else ""
     }
@@ -207,10 +208,12 @@ private fun CloudRow(item: GmcCloud.Item, resumeMs: Long, busy: Boolean, modifie
         modifier
             .fillMaxWidth()
             .onFocusChanged { focused = it.isFocused }
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (focused) accent else BackgroundElevated.copy(alpha = 0.6f))
+            .heightIn(min = 64.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .background(if (focused) Color.Transparent else Color.White.copy(alpha = 0.028f), RoundedCornerShape(20.dp))
+            .gmcRow(focused = focused, shape = RoundedCornerShape(20.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 18.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
