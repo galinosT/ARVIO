@@ -1,6 +1,9 @@
 package com.arflix.tv.ui.screens.search
 
 import androidx.compose.foundation.background
+import com.arflix.tv.ui.components.GmcPanel
+import com.arflix.tv.ui.components.gmcGlass
+import com.arflix.tv.ui.components.gmcPanel
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
@@ -167,10 +170,12 @@ private fun ChipBox(
                 if (!isTouchDevice) onClick { onClick(); true }
             }
             .padding(vertical = 2.dp)
-            .graphicsLayer { if (focused) { scaleX = 1.05f; scaleY = 1.05f } }
+            .graphicsLayer { if (focused && isTouchDevice) { scaleX = 1.05f; scaleY = 1.05f } }
             .height(CHIP_HEIGHT)
-            .background(if (focused) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.075f), shape)
-            .border(if (focused) 2.5.dp else 1.dp, if (focused) accent else Color.White.copy(alpha = 0.24f), shape)
+            .then(if (isTouchDevice) Modifier
+                .background(if (focused) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.075f), shape)
+                .border(if (focused) 2.5.dp else 1.dp, if (focused) accent else Color.White.copy(alpha = 0.24f), shape)
+                else Modifier.gmcGlass(GmcPanel.Pill, focused = focused))
             .then(if (isTouchDevice) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = 13.dp)
     ) {

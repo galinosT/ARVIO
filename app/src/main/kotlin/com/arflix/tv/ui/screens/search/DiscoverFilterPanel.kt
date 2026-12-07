@@ -1,6 +1,9 @@
 package com.arflix.tv.ui.screens.search
 
 import androidx.compose.foundation.background
+import com.arflix.tv.ui.components.GmcPanel
+import com.arflix.tv.ui.components.gmcGlass
+import com.arflix.tv.ui.components.gmcPanel
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -196,8 +199,9 @@ internal fun DiscoverFilterPanel(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(Color(0xFF101012), RoundedCornerShape(12.dp))
-            .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(12.dp))
+            .then(if (isTouchDevice) Modifier.background(Color(0xFF101012), RoundedCornerShape(12.dp))
+                .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(12.dp))
+                else Modifier.gmcPanel(RoundedCornerShape(26.dp)))
             .padding(horizontal = 18.dp, vertical = 14.dp)
             .testTag("filter-panel-${spec.id}")
     ) {
@@ -425,12 +429,12 @@ private fun PanelDropdownField(
             modifier = Modifier
                 .weight(1f)
                 .height(FIELD_HEIGHT)
-                .background(Color.White.copy(alpha = if (isOpen) 0.12f else 0.06f), shape)
-                .border(
-                    if (isVisuallyFocused) 2.dp else 1.dp,
-                    if (isVisuallyFocused) accent else Color.White.copy(alpha = 0.18f),
-                    shape
-                )
+                .then(if (isTouchDevice) Modifier.background(Color.White.copy(alpha = if (isOpen) 0.12f else 0.06f), shape)
+                    .border(
+                        if (isVisuallyFocused) 2.dp else 1.dp,
+                        if (isVisuallyFocused) accent else Color.White.copy(alpha = 0.18f),
+                        shape
+                    ) else Modifier.gmcGlass(GmcPanel.Pill, focused = isVisuallyFocused))
                 .then(if (isTouchDevice) Modifier.clickable { onOpen() } else Modifier)
                 .padding(horizontal = 12.dp)
                 .testTag("filter-dropdown-${field.key}")
@@ -470,12 +474,11 @@ private fun PanelListValue(
         modifier = Modifier
             .fillMaxWidth()
             .semantics { selected = option.isSelected; role = Role.RadioButton }
-            .background(background, shape)
-            .border(
+            .then(if (isTouchDevice) Modifier.background(background, shape).border(
                 if (isVisuallyFocused) 2.dp else 1.dp,
                 if (isVisuallyFocused) accent else Color.Transparent,
                 shape
-            )
+            ) else Modifier.gmcGlass(GmcPanel.Pill, focused = isVisuallyFocused, primary = option.isSelected))
             .then(if (isTouchDevice) Modifier.clickable { onPick() } else Modifier)
             .padding(horizontal = 12.dp, vertical = 8.dp)
             .testTag("filter-value-${option.key}")
@@ -483,7 +486,7 @@ private fun PanelListValue(
         Text(
             option.label,
             style = ArflixTypography.caption.copy(fontSize = 13.sp),
-            color = if (option.isSelected && !isVisuallyFocused) Color.Black else Color.White,
+            color = if (option.isSelected && (!isVisuallyFocused || !isTouchDevice)) Color.Black else Color.White,
             maxLines = 1
         )
     }
@@ -498,17 +501,16 @@ private fun PanelOptionChip(option: PanelOption, isVisuallyFocused: Boolean, isT
         option.isSelected -> Color.White.copy(alpha = 0.92f)
         else -> Color.White.copy(alpha = 0.06f)
     }
-    val foreground = if (option.isSelected && !isVisuallyFocused) Color.Black else Color.White
+    val foreground = if (option.isSelected && (!isVisuallyFocused || !isTouchDevice)) Color.Black else Color.White
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .semantics { selected = option.isSelected; role = Role.Checkbox }
-            .background(background, shape)
-            .border(
+            .then(if (isTouchDevice) Modifier.background(background, shape).border(
                 if (isVisuallyFocused) 2.dp else 1.dp,
                 if (isVisuallyFocused) accent else Color.White.copy(alpha = 0.18f),
                 shape
-            )
+            ) else Modifier.gmcGlass(GmcPanel.Pill, focused = isVisuallyFocused, primary = option.isSelected))
             .then(if (isTouchDevice) Modifier.clickable { option.onToggle() } else Modifier)
             .padding(horizontal = 12.dp, vertical = 9.dp)
             .testTag("filter-option-${option.key}")

@@ -130,6 +130,9 @@ import com.arflix.tv.ui.theme.BackgroundCard
 import com.arflix.tv.ui.theme.appBackgroundDark
 import com.arflix.tv.ui.theme.AccentGreen
 import com.arflix.tv.ui.theme.Pink
+import com.arflix.tv.ui.components.GmcAmbientBackdrop
+import com.arflix.tv.ui.components.GmcPanel
+import com.arflix.tv.ui.components.gmcGlass
 import com.arflix.tv.ui.theme.TextPrimary
 import com.arflix.tv.ui.theme.TextSecondary
 import com.arflix.tv.util.LocalDeviceType
@@ -887,6 +890,15 @@ fun SearchScreen(
     } else Modifier
 
     Box(modifier = Modifier.fillMaxSize().background(appBackgroundDark()).then(dpadModifier).testTag("search-screen")) {
+        // GMC: one whole-screen ambient background, as on Home and Library — the art of the focused
+        // result, blurred; the neutral base while the search bar or the filters have focus.
+        if (!isTouchDevice) {
+            val ambientItem = if (focusZone == FocusZone.RESULTS) {
+                if (showGrid) gridItems.getOrNull(gridFocusIndex)
+                else activeCategories.getOrNull(currentRowIndex)?.items?.getOrNull(currentItemIndex)
+            } else null
+            GmcAmbientBackdrop(ambientItem?.let { it.backdrop ?: it.image })
+        }
         if (!isTouchDevice) AppTopBar(selectedItem = SidebarItem.SEARCH, isFocused = focusZone == FocusZone.SIDEBAR, focusedIndex = sidebarFocusIndex, profile = currentProfile)
 
         Column(
@@ -1200,6 +1212,7 @@ private fun SearchInputBar(
         modifier = Modifier
             .width(searchBarWidth)
             .height(54.dp)
+            .gmcGlass(GmcPanel.Pill, focused = isFocused)
             .onPreviewKeyEvent { event ->
                 if (!isFocused || isEditing) return@onPreviewKeyEvent false
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
@@ -1211,11 +1224,11 @@ private fun SearchInputBar(
                 }
             }
             .focusRequester(searchFocusRequester),
-        shape = shape,
-        backgroundColor = Color.White.copy(alpha = if (isFocused) 0.075f else 0.045f),
-        outlineColor = Color.White,
-        outlineWidth = if (isFocused) 3.dp else 2.dp,
-        glowWidth = if (isFocused) 2.dp else 0.dp,
+        shape = GmcPanel.Pill,
+        backgroundColor = Color.Transparent,
+        outlineColor = Color.Transparent,
+        outlineWidth = 0.dp,
+        glowWidth = 0.dp,
         glowAlpha = 0.22f,
         focusedScale = 1f,
         pressedScale = 0.985f,
@@ -1227,7 +1240,7 @@ private fun SearchInputBar(
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 18.dp),
+                .padding(horizontal = 22.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(Icons.Default.Search, null, tint = if (isFocused) Color.White else TextSecondary, modifier = Modifier.size(22.dp))
