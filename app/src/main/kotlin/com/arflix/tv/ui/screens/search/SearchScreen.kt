@@ -1207,8 +1207,9 @@ private fun SearchInputBar(
         return
     }
 
-    val shape = rememberArvioCardShape(10.dp)
-    ArvioFocusableSurface(
+    // GMC: a plain glass pill. ArvioFocusableSurface would scale its content up on focus (the lift)
+    // while the glass behind stayed put, and the icons would stick out of the pill.
+    Box(
         modifier = Modifier
             .width(searchBarWidth)
             .height(54.dp)
@@ -1223,19 +1224,9 @@ private fun SearchInputBar(
                     else -> false
                 }
             }
-            .focusRequester(searchFocusRequester),
-        shape = GmcPanel.Pill,
-        backgroundColor = Color.Transparent,
-        outlineColor = Color.Transparent,
-        outlineWidth = 0.dp,
-        glowWidth = 0.dp,
-        glowAlpha = 0.22f,
-        focusedScale = 1f,
-        pressedScale = 0.985f,
-        useSystemFocusForVisuals = false,
-        isFocusedOverride = isFocused,
-        onClick = { onStartEditing(0) },
-        onFocusChanged = { if (it) onFocused() else onFocusLost() }
+            .focusRequester(searchFocusRequester)
+            .onFocusChanged { if (it.isFocused) onFocused() else onFocusLost() }
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onStartEditing(0) }
     ) {
         Row(
             modifier = Modifier
