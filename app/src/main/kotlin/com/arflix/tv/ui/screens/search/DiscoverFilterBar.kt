@@ -1,6 +1,9 @@
 package com.arflix.tv.ui.screens.search
 
 import androidx.compose.foundation.background
+import com.arflix.tv.ui.components.GmcPanel
+import com.arflix.tv.ui.components.gmcGlass
+import com.arflix.tv.ui.components.gmcPanel
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
@@ -175,7 +178,7 @@ internal fun IconFilterChip(
     }
     val foreground = when {
         !chip.isEnabled -> Color.White.copy(alpha = 0.32f)
-        chip.isSet && !focused -> Color.Black
+        chip.isSet && (!focused || !isTouchDevice) -> Color.Black
         else -> Color.White
     }
     val text = chip.value?.takeIf { chip.isSet && it.isNotBlank() } ?: chip.label
@@ -188,10 +191,11 @@ internal fun IconFilterChip(
                 if (!isTouchDevice && chip.isEnabled) onClick { chip.onActivate(); true }
             }
             .padding(vertical = 2.dp)
-            .graphicsLayer { if (focused) { scaleX = 1.05f; scaleY = 1.05f } }
+            .graphicsLayer { if (focused && isTouchDevice) { scaleX = 1.05f; scaleY = 1.05f } }
             .height(CHIP_HEIGHT)
-            .background(background, shape)
-            .border(if (focused) 2.5.dp else 1.dp, border, shape)
+            // GMC: TV chips are glass; a set filter is the white one.
+            .then(if (isTouchDevice) Modifier.background(background, shape).border(if (focused) 2.5.dp else 1.dp, border, shape)
+                else Modifier.gmcGlass(GmcPanel.Pill, focused = focused && chip.isEnabled, primary = chip.isSet && chip.isEnabled))
             .then(if (isTouchDevice && chip.isEnabled) Modifier.clickable { chip.onActivate() } else Modifier)
             .padding(horizontal = 13.dp)
     ) {
@@ -258,24 +262,23 @@ internal fun SegmentedTypeControl(
                 } else Modifier
             )
             .padding(vertical = 2.dp)
-            .graphicsLayer { if (isVisuallyFocused) { scaleX = 1.05f; scaleY = 1.05f } }
+            .graphicsLayer { if (isVisuallyFocused && isTouchDevice) { scaleX = 1.05f; scaleY = 1.05f } }
             .height(CHIP_HEIGHT)
-            .background(Color.White.copy(alpha = 0.06f), shape)
-            .border(
+            .then(if (isTouchDevice) Modifier.background(Color.White.copy(alpha = 0.06f), shape).border(
                 if (isVisuallyFocused) 2.5.dp else 1.dp,
                 if (isVisuallyFocused) accent else Color.White.copy(alpha = 0.18f),
                 shape
-            )
+            ) else Modifier.gmcGlass(GmcPanel.Pill, focused = isVisuallyFocused))
             .padding(3.dp)
     ) {
         segments.forEachIndexed { index, label ->
             val selected = index == chip.selectedSegment
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(if (isTouchDevice) RoundedCornerShape(8.dp) else GmcPanel.Pill)
                     .background(
                         if (selected) Color.White.copy(alpha = 0.92f) else Color.Transparent,
-                        RoundedCornerShape(8.dp)
+                        if (isTouchDevice) RoundedCornerShape(8.dp) else GmcPanel.Pill
                     )
                     .then(
                         if (isTouchDevice) {
