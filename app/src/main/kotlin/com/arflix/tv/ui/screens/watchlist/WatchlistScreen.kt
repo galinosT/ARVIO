@@ -887,7 +887,7 @@ internal fun OledControl(
             .onFocusChanged { focused = it.isFocused }
             .then(if (touch) Modifier.clip(if(compact) CircleShape else RoundedCornerShape(8.dp)).background(background)
                 else Modifier.gmcGlass(GmcPanel.Pill, focused = focused, primary = selected))
-            .clickable(interactionSource = pressSource, indication = androidx.compose.foundation.LocalIndication.current) {
+            .clickable(interactionSource = pressSource, indication = if (touch) androidx.compose.foundation.LocalIndication.current else null) {
                 if (compact && !selected) {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 }
