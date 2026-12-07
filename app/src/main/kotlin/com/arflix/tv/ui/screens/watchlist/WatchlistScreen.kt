@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import com.arflix.tv.ui.components.GmcLook
+import com.arflix.tv.ui.components.GmcAmbientBackdrop
 import com.arflix.tv.ui.components.GmcPanel
 import com.arflix.tv.ui.components.gmcGlass
 import com.arflix.tv.ui.components.gmcPanel
@@ -183,6 +184,7 @@ fun WatchlistScreen(
     val cloudTab = remember { FocusRequester() }
     val calendarTab = remember { FocusRequester() }
     var openedList by rememberSaveable { mutableStateOf<String?>(null) }
+    var focusedListCover by remember { mutableStateOf<String?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
     var sort by rememberSaveable { mutableStateOf(GMC_LIBRARY_DEFAULT_SORT) } // GMC: A to Z
     var mediaFilter by rememberSaveable { mutableStateOf<MediaType?>(null) }
@@ -318,6 +320,11 @@ fun WatchlistScreen(
         }
     }
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black).testTag("oled-library")) {
+        // GMC: one whole-screen ambient background, as on Home — the focused title's art, blurred;
+        // on My lists the focused list's art, or the neutral base before anything is focused.
+        if (!touch && !calendarMode && !cloudMode) {
+            GmcAmbientBackdrop(if (collections) focusedListCover else previewItem?.let { it.backdrop ?: it.image })
+        }
         val compact = touch && (maxWidth < 700.dp || maxHeight < 500.dp)
         // Phone in landscape: the side rail already carries the profile, so drop the big header.
         val landscapeTouch = touch && maxHeight < 500.dp && maxWidth > maxHeight
@@ -567,7 +574,7 @@ fun WatchlistScreen(
                         alpha = backdropAlpha
                         translationY = if (touch) -grid.firstVisibleItemScrollOffset * 0.35f * (if (grid.firstVisibleItemIndex == 0) 1f else 0f) else 0f
                     }) {
-                        CollectionBackdrop(previewCatalog, spotlightItem, touch, backdropHeight, background = Color.Black)
+                        CollectionBackdrop(previewCatalog, spotlightItem, touch, backdropHeight, background = Color.Black, gmcFade = !touch)
                     }
                     Column(Modifier.fillMaxSize()) {
                     if (showSpotlight && !touch) {
@@ -673,11 +680,11 @@ fun WatchlistScreen(
                         } else {
                             LazyVerticalGrid(GridCells.Fixed(columns), state = grid, modifier = Modifier.fillMaxSize(),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(18.dp),
-                                contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp + LocalBottomBarInset.current)) {
+                                contentPadding = PaddingValues(start = if (touch) 0.dp else 18.dp, end = if (touch) 0.dp else 18.dp, top = if (touch) 8.dp else 20.dp, bottom = 24.dp + LocalBottomBarInset.current)) {
                                 items(lists, key = { it.id }, contentType = { "WatchlistScreen.lists" }) { source ->
                                     var cover by remember(source) { mutableStateOf<String?>((source as? WatchlistSourceItem.Catalog)?.config?.collectionCoverImageUrl) }
                                     LaunchedEffect(source) { cover = viewModel.collectionCover(source) }
-                                    OledCollection(source, cover, width) { openedList = source.id; viewModel.selectSource(source.id) }
+                                    OledCollection(source, cover, width, onFocused = { focusedListCover = cover }) { openedList = source.id; viewModel.selectSource(source.id) }
                                 }
                             }
                         }
@@ -870,7 +877,7 @@ internal fun OledControl(
     // Phone/tablet (compact): selected tab is a white pill with black text.
     // TV keeps the elevated dark treatment; focus uses the accent color.
     val isPhoneSelected = selected && compact
-    val foreground = if (!touch) Color.White else if(focused) { if(accent.luminance() > .4f) Color.Black else Color.White } else if(isPhoneSelected) Color.Black else Color.White
+    val foreground = if (!touch) (if (selected) Color.Black else Color.White) else if(focused) { if(accent.luminance() > .4f) Color.Black else Color.White } else if(isPhoneSelected) Color.Black else Color.White
     val haptic = LocalHapticFeedback.current
     val background by animateColorAsState(if(focused) accent else if(isPhoneSelected) Color.White else if(selected) BackgroundElevated else Color.Transparent, tween(if (touch) 220 else 120), label = "library-control")
     val pressSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
@@ -879,7 +886,7 @@ internal fun OledControl(
             .then(if (touch) Modifier.mobilePressScale(pressSource, 0.95f).sizeIn(minWidth = 48.dp, minHeight = 48.dp) else Modifier)
             .onFocusChanged { focused = it.isFocused }
             .then(if (touch) Modifier.clip(if(compact) CircleShape else RoundedCornerShape(8.dp)).background(background)
-                else Modifier.gmcRow(focused = focused, current = selected, shape = GmcPanel.Pill))
+                else Modifier.gmcGlass(GmcPanel.Pill, focused = focused, primary = selected))
             .clickable(interactionSource = pressSource, indication = androidx.compose.foundation.LocalIndication.current) {
                 if (compact && !selected) {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -1000,18 +1007,18 @@ private fun OledSources(
 }
 
 @Composable
-private fun OledCollection(source: WatchlistSourceItem, cover: String?, width: Dp, onClick: () -> Unit) {
+private fun OledCollection(source: WatchlistSourceItem, cover: String?, width: Dp, onFocused: () -> Unit = {}, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val touch = LocalDeviceType.current.isTouchDevice()
     val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val shape = RoundedCornerShape(if (touch) 14.dp else 22.dp)
     val lift by animateFloatAsState(if (focused && !touch) 1.06f else 1f, tween(160), label = "list-lift")
     // GMC: the artwork of one of the shows in the list fills the card; the title sits on a glass pill.
-    Box(Modifier.width(width).padding(if (touch) 0.dp else 6.dp)
+    Box(Modifier.fillMaxWidth().padding(if (touch) 0.dp else 6.dp)
         .graphicsLayer { scaleX = lift; scaleY = lift }
         .then(if (touch) Modifier.mobilePressScale(press) else Modifier)
         .then(if (focused && !touch) Modifier.gmcSoftShadow(shape, GmcLook.CardShadow) else Modifier)
-        .onFocusChanged { focused = it.isFocused }
+        .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocused() }
         .clip(shape)
         .clickable(interactionSource = press, indication = null, onClick = onClick)) {
         Box(Modifier.fillMaxWidth().aspectRatio(1.9f).background(BackgroundCard)) {
@@ -1029,7 +1036,6 @@ private fun OledCollection(source: WatchlistSourceItem, cover: String?, width: D
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp, top = 5.dp))
             }
         }
-        if (focused && !touch) Box(Modifier.matchParentSize().border(1.5.dp, GmcPanel.FocusRim, shape))
     }
 }
 
