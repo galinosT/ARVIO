@@ -570,7 +570,8 @@ fun WatchlistScreen(
                         else if (grid.firstVisibleItemIndex > 0) 0f
                         else (1f - grid.firstVisibleItemScrollOffset / (backdropHeightPx * 0.75f)).coerceIn(0f, 1f)
                     } }
-                    if (showSpotlight) Box(Modifier.graphicsLayer {
+                    // GMC: on TV the blurred ambient background is the whole backdrop — no sharp art on top of it.
+                    if (showSpotlight && touch) Box(Modifier.graphicsLayer {
                         alpha = backdropAlpha
                         translationY = if (touch) -grid.firstVisibleItemScrollOffset * 0.35f * (if (grid.firstVisibleItemIndex == 0) 1f else 0f) else 0f
                     }) {
