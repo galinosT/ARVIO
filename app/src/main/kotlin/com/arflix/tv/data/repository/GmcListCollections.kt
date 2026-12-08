@@ -17,8 +17,8 @@ import java.util.concurrent.ConcurrentHashMap
  *
  * Nothing is saved: on every Home load the list catalogs are swapped for a rail (at the place
  * of the first list in Settings > Catalogs, so moving that list moves the rail) and one tile
- * per list. A tile's art is one of the list's own titles; its page is the service-style page
- * (see ServiceHome.listRows), built from the list's titles.
+ * per list. A tile's art is one of the list's own titles; its page is one grid of all the
+ * list's titles, A to Z, loaded a screen at a time as it scrolls.
  */
 internal object GmcListCollections {
     const val RAIL_KEY = "gmc_my_collections"
@@ -28,6 +28,7 @@ internal object GmcListCollections {
     private const val PACK_ID = CustomCollections.PACK_ID_PREFIX + "gmc_lists"
     private const val PREFS = "gmc_list_collections"
     private val COLLECTION_NAME = Regex("collection|συλλογ", RegexOption.IGNORE_CASE)
+    private val SERIES_NAME = Regex("tv|series|show|σειρ", RegexOption.IGNORE_CASE)
 
     /**
      * A Simkl list of the user's named as a collection ("Movies Collection", "TV Shows
@@ -73,6 +74,8 @@ internal object GmcListCollections {
         collectionSources = listOf(
             CollectionSourceConfig(
                 kind = CollectionSourceKind.GMC_PERSONAL_LIST,
+                // One kind of title per list, so its grid has one tab: "TV Shows Collection" → series.
+                mediaType = if (SERIES_NAME.containsMatchIn(list.title)) "series" else "movie",
                 title = list.title,
                 listCatalogId = list.id,
                 listSourceRef = list.sourceRef,
@@ -159,33 +162,19 @@ internal object GmcListCollections {
         return changed
     }
 
-    // ── The page's rows, made from the list's own titles ──
+    // ── The page: all the list's titles, A to Z ──
 
-    /** Rating for "Top rated": IMDb when known, else TMDB. */
-    fun rating(item: MediaItem): Float =
-        item.imdbRating.toFloatOrNull() ?: item.tmdbRating.toFloatOrNull() ?: 0f
-
-    /** "yyyy-MM-dd" (or the year) for "Newest releases". */
-    fun releaseKey(item: MediaItem): String =
-        item.releaseDate?.takeIf { it.isNotBlank() } ?: item.year
-
-    /** The list's titles narrowed and ordered the way [source] asks. */
-    fun arrange(items: List<MediaItem>, source: CollectionSourceConfig): List<MediaItem> {
-        val type = source.mediaType?.trim()?.lowercase()
-        val typed = when (type) {
-            "movie" -> items.filter { it.mediaType == com.arflix.tv.data.model.MediaType.MOVIE }
-            "series", "tv" -> items.filter { it.mediaType == com.arflix.tv.data.model.MediaType.TV }
-            else -> items
-        }
-        val genres = source.listGenreIds.orEmpty()
-        val inGenre = if (genres.isEmpty()) typed else typed.filter { item -> item.genreIds.any { it in genres } }
-        return when (source.sortBy) {
-            SORT_NEWEST -> inGenre.sortedByDescending(::releaseKey)
-            SORT_RATING -> inGenre.filter { rating(it) > 0f }.sortedByDescending(::rating)
-            else -> inGenre
-        }
+    private val ARTICLE = Regex("^(the|a|an)\\s+", RegexOption.IGNORE_CASE)
+    private val collator = java.text.Collator.getInstance(java.util.Locale.ENGLISH).apply {
+        strength = java.text.Collator.PRIMARY
     }
 
-    const val SORT_NEWEST = "gmc_newest"
-    const val SORT_RATING = "gmc_rating"
+    /** "The Wire" files under W, as libraries do. */
+    fun sortTitle(title: String): String = title.trim().replace(ARTICLE, "")
+
+    /** [items] (title, value) in A–Z order of their titles, leading articles ignored. */
+    fun <T> alphabetical(items: List<Pair<String, T>>): List<T> {
+        val keyed = synchronized(collator) { items.map { collator.getCollationKey(sortTitle(it.first)) to it.second } }
+        return keyed.sortedWith { a, b -> a.first.compareTo(b.first) }.map { it.second }
+    }
 }
