@@ -127,7 +127,7 @@ jobs:
           PERSONAL_BUILD: ${{ github.run_number }}
           PERSONAL_PACKAGE: ${{ (inputs.cloud_test || github.ref_name == 'gmc-test') && 'com.galinos.gmc.cloudtest' || 'com.galinos.gmc' }}
           PERSONAL_APP_NAME: ${{ (inputs.cloud_test || github.ref_name == 'gmc-test') && 'GMC Test' || 'GMC' }}
-          PERSONAL_VERSION_BASE: "2.4"
+          PERSONAL_VERSION_BASE: "2.5"
         run: python3 personal/personalize.py
 
       # GMC Test only: keep class and method names (R8 still shrinks and optimizes), so the
