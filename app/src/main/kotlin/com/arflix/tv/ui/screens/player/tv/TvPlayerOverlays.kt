@@ -5,6 +5,9 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import com.arflix.tv.ui.components.GmcPanel
+import com.arflix.tv.ui.components.gmcGlass
+import com.arflix.tv.ui.components.gmcPanel
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
@@ -33,6 +36,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -238,21 +242,20 @@ fun TvErrorOverlay(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.9f)),
+                .background(GmcPanel.Scrim),
             contentAlignment = Alignment.Center
         ) {
             Column(
                 modifier = Modifier
-                    .width(480.dp)
-                    .background(BackgroundElevated, RoundedCornerShape(16.dp))
-                    .border(1.dp, accentColor.copy(alpha = 0.3f), RoundedCornerShape(16.dp))
-                    .padding(32.dp),
+                    .width(520.dp)
+                    .gmcPanel(RoundedCornerShape(30.dp))
+                    .padding(36.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Box(
                     modifier = Modifier
                         .size(72.dp)
-                        .background(accentColor.copy(alpha = 0.15f), CircleShape),
+                        .gmcGlass(CircleShape, focused = false),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -268,7 +271,7 @@ fun TvErrorOverlay(
                 Text(
                     text = if (isSetupError) stringResource(R.string.player_addon_setup_required) else stringResource(R.string.player_playback_error),
                     style = ArflixTypography.sectionTitle,
-                    color = TextPrimary
+                    color = Color.White
                 )
 
                 Spacer(modifier = Modifier.height(12.dp))
@@ -276,7 +279,7 @@ fun TvErrorOverlay(
                 Text(
                     text = errorMessage ?: stringResource(R.string.player_error_generic),
                     style = ArflixTypography.body,
-                    color = TextSecondary,
+                    color = Color.White.copy(alpha = 0.75f),
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -324,26 +327,13 @@ fun TvErrorButton(
     isPrimary: Boolean,
     onClick: () -> Unit
 ) {
-    val btnAccent = LocalAccentColorOverride.current ?: Color.White
-    val scale by animateFloatAsState(if (isFocused) 1.05f else 1f, label = "scale")
-
+    // GMC: glass pill; the primary action (Retry, or Back when there is nothing to retry) is the white one.
     Box(
         modifier = Modifier
             .focusable()
-            .clickable { onClick() }
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .background(
-                color = when {
-                    isFocused -> btnAccent
-                    isPrimary -> ErrorRed
-                    else -> Color(0xFF2A2A2A)
-                },
-                shape = RoundedCornerShape(8.dp)
-            )
-            .padding(horizontal = 24.dp, vertical = 12.dp),
+            .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { onClick() }
+            .gmcGlass(GmcPanel.Pill, focused = isFocused, primary = isPrimary)
+            .padding(horizontal = 28.dp, vertical = 13.dp),
         contentAlignment = Alignment.Center
     ) {
         Row(
@@ -354,7 +344,7 @@ fun TvErrorButton(
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = if (isFocused) Color.Black else Color.White,
+                    tint = if (isPrimary) Color.Black else Color.White,
                     modifier = Modifier.size(18.dp)
                 )
             }
@@ -362,7 +352,7 @@ fun TvErrorButton(
                 text = text,
                 style = ArflixTypography.button.copy(
                     fontWeight = FontWeight.Bold,
-                    color = if (isFocused) Color.Black else Color.White
+                    color = if (isPrimary) Color.Black else Color.White
                 )
             )
         }
