@@ -1676,9 +1676,8 @@ class MediaRepository @Inject constructor(
                     loadTraktCatalogRefs(sourceUrl = "https://trakt.tv/lists/$listId")
                         .filter { mediaType == null || it.first == mediaType }.take(limit)
                 }.orEmpty()
-                CollectionSourceKind.GMC_PERSONAL_LIST -> GmcListCollections.arrange(gmcPersonalListItems(source), source)
-                    .filter { mediaType == null || it.mediaType == mediaType }
-                    .map { it.mediaType to it.id }
+                CollectionSourceKind.GMC_PERSONAL_LIST -> gmcPersonalListRefs(source)
+                    .filter { mediaType == null || it.first == mediaType }
                     .take(limit)
             }
             CollectionSourceRefs(refs.filter { mediaType == null || it.first == mediaType })
@@ -3895,20 +3894,27 @@ class MediaRepository @Inject constructor(
         return items.asSequence().filter { it.id > 0 }.map { it.mediaType to it.id }.distinct().take(limit).toList()
     }
 
-    // GMC: a personal list's titles, shared by every row of its collection page (they load
-    // in parallel) and kept for a few minutes, so the page costs one list load.
+    // GMC: a personal list's titles A to Z, from the list itself (its titles come with it), so
+    // sorting needs no TMDB request: the grid then loads cards a screen at a time. Kept for a
+    // few minutes, so scrolling and coming back cost nothing.
     private val gmcPersonalListMutex = Mutex()
-    private val gmcPersonalListCache = HashMap<String, Pair<Long, List<MediaItem>>>()
+    private val gmcPersonalListCache = HashMap<String, Pair<Long, List<Pair<MediaType, Int>>>>()
 
-    private suspend fun gmcPersonalListItems(source: CollectionSourceConfig): List<MediaItem> {
+    private suspend fun gmcPersonalListRefs(source: CollectionSourceConfig): List<Pair<MediaType, Int>> {
         val list = GmcListCollections.listCatalog(source) ?: return emptyList()
+        val kind = when (source.mediaType?.trim()?.lowercase()) {
+            "series", "tv" -> MediaType.TV
+            "movie" -> MediaType.MOVIE
+            else -> null
+        }
         return gmcPersonalListMutex.withLock {
             val now = System.currentTimeMillis()
             gmcPersonalListCache[list.id]?.takeIf { now - it.first < GMC_PERSONAL_LIST_TTL_MS }?.second?.let { return@withLock it }
-            val items = loadCustomCatalogPage(list, offset = 0, limit = GMC_PERSONAL_LIST_MAX)
-                .items.filter { it.id > 0 }.distinctBy { it.mediaType to it.id }
-            if (items.isNotEmpty()) gmcPersonalListCache[list.id] = now to items
-            items
+            val refs = GmcListCollections.alphabetical(loadSimklTitledRefs(list, GMC_PERSONAL_LIST_MAX))
+                .filter { kind == null || it.first == kind }
+                .distinct()
+            if (refs.isNotEmpty()) gmcPersonalListCache[list.id] = now to refs
+            refs
         }
     }
 
@@ -3916,30 +3922,36 @@ class MediaRepository @Inject constructor(
         catalog.sourceRef?.takeIf { it.startsWith(GMC_WETRAKR_LIST_PREFIX, ignoreCase = true) }?.let { ref ->
             return@coroutineScope loadWeTrakrListRefs(ref.substring(GMC_WETRAKR_LIST_PREFIX.length), limit)
         }
+        loadSimklTitledRefs(catalog, limit).map { it.second }.distinct()
+    }
+
+    /** A Simkl list's titles with their TMDB refs, in the list's order. */
+    private suspend fun loadSimklTitledRefs(catalog: CatalogConfig, limit: Int): List<Pair<String, Pair<MediaType, Int>>> = coroutineScope {
         val id = catalog.sourceRef?.removePrefix("simkl_list:")?.toLongOrNull()
             ?: catalog.sourceUrl?.let { CatalogUrlParser.parseSimkl(it)?.id } ?: return@coroutineScope emptyList()
         val list = simklListsRepository?.load(id) ?: return@coroutineScope emptyList()
         val semaphore = Semaphore(6)
-        val refs = LinkedHashSet<Pair<MediaType, Int>>()
+        val refs = ArrayList<Pair<String, Pair<MediaType, Int>>>()
+        val seen = HashSet<Pair<MediaType, Int>>()
         for (batch in list.items.chunked(6)) {
             val resolved = batch.map { item -> async {
                 semaphore.withPermit {
                     try {
                         val type = if (item.type in setOf("movie", "movies") || item.animeType == "movie") MediaType.MOVIE else MediaType.TV
-                        item.tmdb?.takeIf { it > 0 }?.let { type to it }
+                        (item.tmdb?.takeIf { it > 0 }?.let { type to it }
                             ?: item.imdb?.let { resolveImdbToTmdbRef(it, type) }
                             ?: item.tvdb?.let { tvdb ->
                                 tmdbApi.findByExternalId(tvdb.toString(), apiKey, "tvdb_id").tvResults.firstOrNull()?.id?.let { MediaType.TV to it }
                             }
-                            ?: resolveTitleToTmdbRef(item.title, type)
+                            ?: resolveTitleToTmdbRef(item.title, type))?.let { item.title to it }
                     } catch (e: CancellationException) { throw e }
                     catch (_: Exception) { null }
                 }
             } }.awaitAll().filterNotNull()
-            refs += resolved
+            resolved.forEach { if (seen.add(it.second)) refs += it }
             if (refs.size >= limit) break
         }
-        refs.toList()
+        refs
     }
 
     private suspend fun loadTraktCatalogRefs(sourceUrl: String?, sourceRef: String? = null): List<Pair<MediaType, Int>> {
@@ -4350,5 +4362,5 @@ private object MediaRegexes {
 
 /** GMC: sourceRef of a Home row showing one of the box's WeTrakr lists (by name or id). */
 internal const val GMC_WETRAKR_LIST_PREFIX = "wetrakr_list:"
-private const val GMC_PERSONAL_LIST_MAX = 300
+private const val GMC_PERSONAL_LIST_MAX = 1000
 private const val GMC_PERSONAL_LIST_TTL_MS = 10 * 60_000L

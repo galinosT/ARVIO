@@ -105,7 +105,9 @@ internal object ServiceHome {
      * genre filter serves) and for an imported folder that holds several catalogs.
      */
     fun supports(catalog: CatalogConfig): Boolean =
-        ServiceGenreFilter.supports(catalog) || isCatalogFolder(catalog) || isGmcRowsCollection(catalog)
+        // GMC: a personal list ("Movies Collection") opens as one A–Z grid of its titles, not rows.
+        !com.arflix.tv.data.repository.GmcListCollections.isListCollection(catalog) &&
+            (ServiceGenreFilter.supports(catalog) || isCatalogFolder(catalog) || isGmcRowsCollection(catalog))
 
     /**
      * GMC (TV): every other collection (channels like Showtime, genres like Thriller,
@@ -146,27 +148,10 @@ internal object ServiceHome {
      * (a genre row keeps its series or its movie query) and drops rows left with none.
      */
     fun rows(service: CatalogConfig, today: LocalDate, filter: Filter = Filter.ALL): List<Row> {
-        val all = when {
-            com.arflix.tv.data.repository.GmcListCollections.isListCollection(service) -> listRows(service)
-            isCatalogFolder(service) || isGmcRowsCollection(service) -> folderRows(service)
-            else -> allRows(service, today)
-        }
+        val all = if (isCatalogFolder(service) || isGmcRowsCollection(service)) folderRows(service) else allRows(service, today)
         if (filter == Filter.ALL) return all
         val type = if (filter == Filter.SERIES) "series" else "movie"
         val tab = if (filter == Filter.SERIES) CollectionTab.SERIES else CollectionTab.MOVIES
-        // A personal list's rows hold both kinds; the filter narrows each row's titles instead.
-        if (com.arflix.tv.data.repository.GmcListCollections.isListCollection(service)) {
-            return all.map { row ->
-                row.copy(
-                    catalog = row.catalog.copy(
-                        id = "${row.catalog.id}#$type",
-                        collectionRailKey = "${row.catalog.collectionRailKey}#$type",
-                        collectionSources = row.catalog.collectionSources.map { it.copy(mediaType = type) }
-                    ),
-                    viewAll = row.viewAll?.copy(tab = tab, filter = filter)
-                )
-            }
-        }
         return all.mapNotNull { row ->
             val sources = row.catalog.collectionSources.filter { sourceMatches(it.mediaType, filter) }
             if (sources.isEmpty()) return@mapNotNull null
@@ -196,52 +181,6 @@ internal object ServiceHome {
             Filter.MOVIES -> movie || !series
         }
     }
-
-    /** Rows of a personal list's page (GMC), each opening its own grid. */
-    const val LIST_ROW_PREFIX = "gmc_list_row_"
-
-    /**
-     * GMC: a personal list's page, laid out like a service's: the whole list, its newest
-     * releases, its best rated, then one row per genre — all from the list's own titles.
-     * Genres the list has no titles of simply never show (empty rows are dropped).
-     */
-    private fun listRows(list: CatalogConfig): List<Row> {
-        val base = list.collectionSources.single()
-        // "View all" opens the grid on the list's kind of title ("TV Shows Collection" → Series).
-        val gridTab = if (LIST_SERIES_NAME.containsMatchIn(list.title)) CollectionTab.SERIES else CollectionTab.MOVIES
-        fun row(key: String, title: String, source: CollectionSourceConfig): Row {
-            val id = LIST_ROW_PREFIX + key
-            return Row(
-                id = id,
-                kind = RowKind.CATALOG,
-                catalog = list.copy(
-                    id = "${list.id}#$id",
-                    collectionRailKey = "${list.id}#$id",
-                    collectionSources = listOf(source)
-                ),
-                limit = ROW_SIZE,
-                viewAll = ViewAll(id, gridTab),
-                title = title
-            )
-        }
-        return listOf(
-            row("all", list.title, base),
-            row("newest", "Newest Releases", base.copy(sortBy = com.arflix.tv.data.repository.GmcListCollections.SORT_NEWEST)),
-            row("rating", "Top Rated", base.copy(sortBy = com.arflix.tv.data.repository.GmcListCollections.SORT_RATING))
-        ) + genres.map { genre ->
-            row("genre_${genre.key}", LIST_GENRE_TITLES[genre.key] ?: genre.key,
-                base.copy(listGenreIds = listOfNotNull(genre.movieGenreId, genre.seriesGenreId)))
-        }
-    }
-
-    private val LIST_SERIES_NAME = Regex("tv|series|show|σειρ", RegexOption.IGNORE_CASE)
-
-    private val LIST_GENRE_TITLES = mapOf(
-        "action" to "Action", "comedy" to "Comedy", "crime" to "Crime", "drama" to "Drama",
-        "scifi" to "Sci-Fi & Fantasy", "thriller" to "Thriller & Mystery", "kids" to "Family",
-        "animation" to "Animation", "documentary" to "Documentary", "horror" to "Horror",
-        "reality" to "Reality", "romance" to "Romance"
-    )
 
     /** A folder's catalogs, one row each, in the folder's order, each opening its own grid. */
     private fun folderRows(folder: CatalogConfig): List<Row> =
