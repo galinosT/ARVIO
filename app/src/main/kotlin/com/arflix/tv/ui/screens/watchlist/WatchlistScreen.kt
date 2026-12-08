@@ -107,7 +107,8 @@ import com.arflix.tv.ui.theme.BackgroundElevated
 import java.time.LocalDate
 
 internal enum class LibrarySection(val label: String) { WATCHLISTS("Watchlists"), LISTS("My lists"), SERVERS("Homeserver"), CALENDAR("Calendar"), CLOUD("Premiumize"), TORBOX("TorBox") }
-internal val LibraryTabsTopInset = AppTopBarHeight - 8.dp
+// GMC: the tabs sat 8 dp under the top bar's bottom edge, against its pill; give them air.
+internal val LibraryTabsTopInset = AppTopBarHeight + 14.dp
 @OptIn(ExperimentalFoundationApi::class)
 private object LibraryTvBringIntoViewSpec : BringIntoViewSpec {
     override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = 0f
