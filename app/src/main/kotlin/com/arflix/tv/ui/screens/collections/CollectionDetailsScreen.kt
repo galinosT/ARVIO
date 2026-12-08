@@ -829,9 +829,12 @@ fun CollectionDetailsScreen(
 
     val rowKey = remember(catalogId) { "collection:$catalogId" }
     val isSportsCollection = SportsAddonCapabilities.isSportsCollectionCatalogId(uiState.catalog?.id ?: catalogId)
-    val usePosterCards = uiState.catalog?.collectionGroup != CollectionGroupKind.GENRE &&
-        rememberCatalogueRowLayoutMode(rowKey) == CardLayoutMode.POSTER
+    // GMC: a personal list ("Movies Collection") is one A–Z poster grid with no tab to pick.
+    val gmcPersonalList = uiState.catalog?.let { com.arflix.tv.data.repository.GmcListCollections.isListCollection(it) } == true
+    val usePosterCards = gmcPersonalList || (uiState.catalog?.collectionGroup != CollectionGroupKind.GENRE &&
+        rememberCatalogueRowLayoutMode(rowKey) == CardLayoutMode.POSTER)
     val isMobile = LocalDeviceType.current.isTouchDevice()
+    val gmcHideTabs = gmcPersonalList && !isMobile
 
     val defaultTab = when {
         uiState.supportsMovies -> CollectionTab.MOVIES
@@ -880,7 +883,11 @@ fun CollectionDetailsScreen(
         coroutineScope.launch {
             // 300ms clears the 250ms pop-enter animation before touching the focus tree
             kotlinx.coroutines.delay(300)
-            if (!hasReceivedInitialFocus) {
+            if (!hasReceivedInitialFocus && gmcHideTabs) {
+                // No tabs: the first card takes focus once it is in.
+                pendingFocusIndex = 0
+                hasReceivedInitialFocus = true
+            } else if (!hasReceivedInitialFocus) {
                 // First entry: focus the tab chip so D-pad works from the start
                 runCatching {
                     when (currentTab) {
@@ -905,13 +912,15 @@ fun CollectionDetailsScreen(
                     }
                     // Spotlight and tabs share the grid's only header item.
                     try {
-                        currentGridState.scrollToItem(savedIndex + 1)
+                        currentGridState.scrollToItem(savedIndex + if (gmcHideTabs) 0 else 1)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (_: Exception) {
                         // The saved item may no longer exist after a collection update.
                     }
                     pendingFocusIndex = savedIndex
+                } else if (gmcHideTabs) {
+                    pendingFocusIndex = 0
                 } else {
                     runCatching {
                         when (currentTab) {
@@ -985,6 +994,7 @@ fun CollectionDetailsScreen(
             onBack = onBack,
             items = items,
             usePosterCards = usePosterCards,
+            showTabs = !gmcHideTabs,
             gridState = gridState,
             pendingFocusIndex = pendingFocusIndex,
             onClearPendingFocus = { pendingFocusIndex = -1 },
@@ -1209,7 +1219,8 @@ private fun CollectionTabChip(
             .onPreviewKeyEvent { event ->
                 blockUp && event.type == KeyEventType.KeyDown && event.key == Key.DirectionUp
             }
-            .clickable(onClick = onClick)
+            // No default focus highlight: unclipped, it drew a square behind the glass pill.
+            .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null, onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 8.dp)
     ) {
         androidx.tv.material3.Text(
