@@ -1,0 +1,186 @@
+package com.arflix.tv.data.repository
+
+import android.content.Context
+import com.arflix.tv.data.model.CatalogConfig
+import com.arflix.tv.data.model.CatalogKind
+import com.arflix.tv.data.model.CatalogSourceType
+import com.arflix.tv.data.model.CollectionGroupKind
+import com.arflix.tv.data.model.CollectionSourceConfig
+import com.arflix.tv.data.model.CollectionSourceKind
+import com.arflix.tv.data.model.MediaItem
+import com.arflix.tv.util.CatalogUrlParser
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * GMC: the user's own Simkl lists ("Movies Collection", "TV Shows Collection") on Home as
+ * collection tiles in one rail, instead of one row each.
+ *
+ * Nothing is saved: on every Home load the list catalogs are swapped for a rail (at the place
+ * of the first list in Settings > Catalogs, so moving that list moves the rail) and one tile
+ * per list. A tile's art is one of the list's own titles; its page is the service-style page
+ * (see ServiceHome.listRows), built from the list's titles.
+ */
+internal object GmcListCollections {
+    const val RAIL_KEY = "gmc_my_collections"
+    const val RAIL_ID = "collection_rail_$RAIL_KEY"
+    const val TILE_PREFIX = "gmc_listcol_"
+    const val RAIL_TITLE = "My Collections"
+    private const val PACK_ID = CustomCollections.PACK_ID_PREFIX + "gmc_lists"
+    private const val PREFS = "gmc_list_collections"
+
+    /** A Simkl list of the user's (not a WeTrakr list, not a Simkl watchlist row). */
+    fun isConvertible(c: CatalogConfig): Boolean {
+        if (c.kind != CatalogKind.STANDARD || c.sourceType != CatalogSourceType.SIMKL) return false
+        val ref = c.sourceRef.orEmpty()
+        if (ref.startsWith(GMC_WETRAKR_LIST_PREFIX, ignoreCase = true)) return false
+        return ref.startsWith("simkl_list:", ignoreCase = true) ||
+            c.sourceUrl?.let { CatalogUrlParser.parseSimkl(it) } != null
+    }
+
+    fun isListCollection(c: CatalogConfig): Boolean =
+        c.kind == CatalogKind.COLLECTION &&
+            c.collectionSources.singleOrNull()?.kind == CollectionSourceKind.GMC_PERSONAL_LIST
+
+    /** The list's own catalog, to load its titles. */
+    fun listCatalog(source: CollectionSourceConfig): CatalogConfig? {
+        val id = source.listCatalogId ?: return null
+        return CatalogConfig(
+            id = id,
+            title = source.title.orEmpty(),
+            sourceType = CatalogSourceType.SIMKL,
+            sourceUrl = source.listSourceUrl,
+            sourceRef = source.listSourceRef
+        )
+    }
+
+    private fun tile(list: CatalogConfig, cover: String?): CatalogConfig = CatalogConfig(
+        id = TILE_PREFIX + list.id,
+        title = list.title,
+        sourceType = CatalogSourceType.PREINSTALLED,
+        isPreinstalled = false,
+        kind = CatalogKind.COLLECTION,
+        collectionGroup = CollectionGroupKind.NETWORK,
+        collectionRailKey = RAIL_KEY,
+        packId = PACK_ID,
+        packName = RAIL_TITLE,
+        collectionCoverImageUrl = cover,
+        collectionHeroImageUrl = cover,
+        collectionSources = listOf(
+            CollectionSourceConfig(
+                kind = CollectionSourceKind.GMC_PERSONAL_LIST,
+                title = list.title,
+                listCatalogId = list.id,
+                listSourceRef = list.sourceRef,
+                listSourceUrl = list.sourceUrl
+            )
+        )
+    )
+
+    private fun rail(): CatalogConfig = CatalogConfig(
+        id = RAIL_ID,
+        title = RAIL_TITLE,
+        sourceType = CatalogSourceType.PREINSTALLED,
+        isPreinstalled = false,
+        kind = CatalogKind.COLLECTION_RAIL,
+        collectionGroup = CollectionGroupKind.NETWORK,
+        collectionRailKey = RAIL_KEY,
+        packId = PACK_ID,
+        packName = RAIL_TITLE
+    )
+
+    /** Home's catalogs with the lists swapped for one rail (at the first list's place) and its tiles. */
+    fun forHome(context: Context, catalogs: List<CatalogConfig>): List<CatalogConfig> {
+        val lists = catalogs.filter(::isConvertible)
+        if (lists.isEmpty()) return catalogs
+        val out = ArrayList<CatalogConfig>(catalogs.size + 1)
+        var placed = false
+        for (c in catalogs) {
+            if (!isConvertible(c)) { out += c; continue }
+            if (placed) continue
+            placed = true
+            out += rail()
+            lists.forEach { out += tile(it, cover(context, it.id)) }
+        }
+        return out
+    }
+
+    /** The tile's catalog for a collection page opened by id ([TILE_PREFIX] + the list's id). */
+    fun catalogFor(id: String, catalogs: List<CatalogConfig>): CatalogConfig? {
+        if (!id.startsWith(TILE_PREFIX)) return null
+        val listId = id.removePrefix(TILE_PREFIX)
+        return catalogs.firstOrNull { it.id == listId && isConvertible(it) }?.let { tile(it, covers[it.id]) }
+    }
+
+    // ── Tile art: one of the list's titles, kept between launches, picked again once per launch ──
+
+    private val covers = ConcurrentHashMap<String, String>()
+    private val refreshed = ConcurrentHashMap.newKeySet<String>()
+
+    fun cover(context: Context, listId: String): String? = covers[listId] ?: runCatching {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("cover:$listId", null)
+    }.getOrNull()?.also { covers[listId] = it }
+
+    fun needsCover(context: Context, catalogs: List<CatalogConfig>): Boolean =
+        catalogs.any { isConvertible(it) && cover(context, it.id) == null }
+
+    /**
+     * Picks a new art for each list once per launch. [load] returns some of the list's titles.
+     * True when any tile's art changed.
+     */
+    suspend fun refreshCovers(
+        context: Context,
+        catalogs: List<CatalogConfig>,
+        load: suspend (CatalogConfig) -> List<MediaItem>
+    ): Boolean {
+        var changed = false
+        for (list in catalogs.filter(::isConvertible)) {
+            // Once per launch, and only once it worked: a cancelled or empty load tries again next time.
+            if (list.id in refreshed) continue
+            val items = runCatching { load(list) }
+                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+                .getOrNull().orEmpty()
+            val art = items.mapNotNull { it.backdrop?.takeIf(String::isNotBlank) }
+            if (art.isEmpty()) continue
+            refreshed.add(list.id)
+            val pick = art.random()
+            if (covers[list.id] != pick) {
+                covers[list.id] = pick
+                runCatching {
+                    context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("cover:${list.id}", pick).apply()
+                }
+                changed = true
+            }
+        }
+        return changed
+    }
+
+    // ── The page's rows, made from the list's own titles ──
+
+    /** Rating for "Top rated": IMDb when known, else TMDB. */
+    fun rating(item: MediaItem): Float =
+        item.imdbRating.toFloatOrNull() ?: item.tmdbRating.toFloatOrNull() ?: 0f
+
+    /** "yyyy-MM-dd" (or the year) for "Newest releases". */
+    fun releaseKey(item: MediaItem): String =
+        item.releaseDate?.takeIf { it.isNotBlank() } ?: item.year
+
+    /** The list's titles narrowed and ordered the way [source] asks. */
+    fun arrange(items: List<MediaItem>, source: CollectionSourceConfig): List<MediaItem> {
+        val type = source.mediaType?.trim()?.lowercase()
+        val typed = when (type) {
+            "movie" -> items.filter { it.mediaType == com.arflix.tv.data.model.MediaType.MOVIE }
+            "series", "tv" -> items.filter { it.mediaType == com.arflix.tv.data.model.MediaType.TV }
+            else -> items
+        }
+        val genres = source.listGenreIds.orEmpty()
+        val inGenre = if (genres.isEmpty()) typed else typed.filter { item -> item.genreIds.any { it in genres } }
+        return when (source.sortBy) {
+            SORT_NEWEST -> inGenre.sortedByDescending(::releaseKey)
+            SORT_RATING -> inGenre.filter { rating(it) > 0f }.sortedByDescending(::rating)
+            else -> inGenre
+        }
+    }
+
+    const val SORT_NEWEST = "gmc_newest"
+    const val SORT_RATING = "gmc_rating"
+}

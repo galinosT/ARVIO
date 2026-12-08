@@ -1676,6 +1676,10 @@ class MediaRepository @Inject constructor(
                     loadTraktCatalogRefs(sourceUrl = "https://trakt.tv/lists/$listId")
                         .filter { mediaType == null || it.first == mediaType }.take(limit)
                 }.orEmpty()
+                CollectionSourceKind.GMC_PERSONAL_LIST -> GmcListCollections.arrange(gmcPersonalListItems(source), source)
+                    .filter { mediaType == null || it.mediaType == mediaType }
+                    .map { it.mediaType to it.id }
+                    .take(limit)
             }
             CollectionSourceRefs(refs.filter { mediaType == null || it.first == mediaType })
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -3891,6 +3895,23 @@ class MediaRepository @Inject constructor(
         return items.asSequence().filter { it.id > 0 }.map { it.mediaType to it.id }.distinct().take(limit).toList()
     }
 
+    // GMC: a personal list's titles, shared by every row of its collection page (they load
+    // in parallel) and kept for a few minutes, so the page costs one list load.
+    private val gmcPersonalListMutex = Mutex()
+    private val gmcPersonalListCache = HashMap<String, Pair<Long, List<MediaItem>>>()
+
+    private suspend fun gmcPersonalListItems(source: CollectionSourceConfig): List<MediaItem> {
+        val list = GmcListCollections.listCatalog(source) ?: return emptyList()
+        return gmcPersonalListMutex.withLock {
+            val now = System.currentTimeMillis()
+            gmcPersonalListCache[list.id]?.takeIf { now - it.first < GMC_PERSONAL_LIST_TTL_MS }?.second?.let { return@withLock it }
+            val items = loadCustomCatalogPage(list, offset = 0, limit = GMC_PERSONAL_LIST_MAX)
+                .items.filter { it.id > 0 }.distinctBy { it.mediaType to it.id }
+            if (items.isNotEmpty()) gmcPersonalListCache[list.id] = now to items
+            items
+        }
+    }
+
     private suspend fun loadSimklCatalogRefs(catalog: CatalogConfig, limit: Int): List<Pair<MediaType, Int>> = coroutineScope {
         catalog.sourceRef?.takeIf { it.startsWith(GMC_WETRAKR_LIST_PREFIX, ignoreCase = true) }?.let { ref ->
             return@coroutineScope loadWeTrakrListRefs(ref.substring(GMC_WETRAKR_LIST_PREFIX.length), limit)
@@ -4329,3 +4350,5 @@ private object MediaRegexes {
 
 /** GMC: sourceRef of a Home row showing one of the box's WeTrakr lists (by name or id). */
 internal const val GMC_WETRAKR_LIST_PREFIX = "wetrakr_list:"
+private const val GMC_PERSONAL_LIST_MAX = 300
+private const val GMC_PERSONAL_LIST_TTL_MS = 10 * 60_000L

@@ -69,7 +69,10 @@ enum class CollectionSourceKind {
     // Public TMDB v3 list (`/list/{id}`), mixed movies and series in list order.
     TMDB_LIST,
     // Public Trakt list by numeric id or slug (`trakt.tv/lists/{id}`).
-    TRAKT_LIST
+    TRAKT_LIST,
+    // GMC: one of the user's own Simkl lists shown as a collection (see GmcListCollections).
+    // Never saved: Home builds it from the list's catalog on every load.
+    GMC_PERSONAL_LIST
 }
 
 data class CollectionSourceConfig(
@@ -100,7 +103,13 @@ data class CollectionSourceConfig(
      * The catalog's own name inside an imported folder ("Latest Telugu Movies"). A folder
      * with several named catalogs shows one row per catalog instead of one merged grid.
      */
-    val title: String? = null
+    val title: String? = null,
+    // GMC_PERSONAL_LIST: the list's own catalog (id, Simkl ref and URL), and how a row of the
+    // collection page narrows it — "newest" / "rating" order, or the TMDB genres to keep.
+    val listCatalogId: String? = null,
+    val listSourceRef: String? = null,
+    val listSourceUrl: String? = null,
+    val listGenreIds: List<Int>? = null
 ) : Serializable
 
 data class CatalogConfig(
