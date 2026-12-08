@@ -27,10 +27,15 @@ internal object GmcListCollections {
     const val RAIL_TITLE = "My Collections"
     private const val PACK_ID = CustomCollections.PACK_ID_PREFIX + "gmc_lists"
     private const val PREFS = "gmc_list_collections"
+    private val COLLECTION_NAME = Regex("collection|συλλογ", RegexOption.IGNORE_CASE)
 
-    /** A Simkl list of the user's (not a WeTrakr list, not a Simkl watchlist row). */
+    /**
+     * A Simkl list of the user's named as a collection ("Movies Collection", "TV Shows
+     * Collection", or "Συλλογή"). Every other list (e.g. "Recommended shows") stays a row.
+     */
     fun isConvertible(c: CatalogConfig): Boolean {
         if (c.kind != CatalogKind.STANDARD || c.sourceType != CatalogSourceType.SIMKL) return false
+        if (!COLLECTION_NAME.containsMatchIn(c.title)) return false
         val ref = c.sourceRef.orEmpty()
         if (ref.startsWith(GMC_WETRAKR_LIST_PREFIX, ignoreCase = true)) return false
         return ref.startsWith("simkl_list:", ignoreCase = true) ||
