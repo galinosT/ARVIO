@@ -235,7 +235,12 @@ class CollectionDetailsViewModel @Inject constructor(
         _uiState.value = CollectionDetailsUiState()
         loadJob = collectionScope.launch {
             val baseCatalog = sportsRepository.sportsCollectionCatalog(normalizedCatalogId)
-                ?: catalogRepository.getCatalogs().firstOrNull { it.id == normalizedCatalogId || it.id == catalogId }
+                ?: catalogRepository.getCatalogs().let { saved ->
+                    saved.firstOrNull { it.id == normalizedCatalogId || it.id == catalogId }
+                        // GMC: a personal list shown as a collection is built, not saved.
+                        ?: com.arflix.tv.data.repository.GmcListCollections.catalogFor(catalogId, saved)
+                        ?: com.arflix.tv.data.repository.GmcListCollections.catalogFor(normalizedCatalogId, saved)
+                }
                 ?: syntheticTmdbCollectionCatalog(normalizedCatalogId)
             ensureCurrentLoad(generation)
             val filter = ServiceHome.Filter.entries.firstOrNull { it.name == serviceFilter } ?: ServiceHome.Filter.ALL

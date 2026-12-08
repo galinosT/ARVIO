@@ -154,6 +154,7 @@ private var quietUpdateNoticeShown = false
 
 // GMC: a new version found at startup downloads by itself and opens the install prompt.
 private const val GMC_AUTO_UPDATE = true
+private const val GMC_LIST_COVER_WAIT_MS = 2_500L
 
 internal fun compactHomeCategoriesForCache(
     categories: List<Category>,
@@ -1381,6 +1382,14 @@ class HomeViewModel @Inject constructor(
 
     private fun isCollectionTileConfig(cfg: CatalogConfig): Boolean = cfg.kind == CatalogKind.COLLECTION
 
+    /** GMC: picks the art of each Simkl-list tile (once per launch) from a few of the list's titles. */
+    private suspend fun refreshGmcListCovers(catalogs: List<CatalogConfig>): Boolean =
+        runCatching {
+            com.arflix.tv.data.repository.GmcListCollections.refreshCovers(context, catalogs) { list ->
+                mediaRepository.loadCustomCatalogPage(list, offset = 0, limit = 12).items
+            }
+        }.onFailure { if (it is CancellationException) throw it }.getOrDefault(false)
+
     private fun isSportsCatalogRow(categoryId: String): Boolean =
         categoryId == SportsAddonCapabilities.SPORTS_CATEGORY_ROW_ID ||
             categoryId == SportsAddonCapabilities.POPULAR_LIVE_TV_ROW_ID
@@ -1947,6 +1956,8 @@ class HomeViewModel @Inject constructor(
             val catalogs = runCatching { catalogRepository.getCatalogs() }.getOrDefault(emptyList())
                 .filter { it.sourceType == sourceType }
                 .filterNot { com.arflix.tv.ui.screens.watchlist.GmcLibraryPrefs.isLibraryOnly(context, it.id) }
+                // GMC: these are collection tiles on Home, not rows.
+                .filterNot { com.arflix.tv.data.repository.GmcListCollections.isConvertible(it) }
             for (catalog in catalogs) {
                 if (!isCurrent()) return@launch
                 val page = runCatching {
@@ -3262,8 +3273,20 @@ class HomeViewModel @Inject constructor(
                 val iptvFavoritesOnHome = isIptvFavoritesOnHomeEnabled()
                 // GMC: catalogs set to "Library only" are not Home rows.
                 val gmcLibraryOnly = com.arflix.tv.ui.screens.watchlist.GmcLibraryPrefs.also { it.load(context) }.libraryOnlyIds.value
-                val savedCatalogs = applyIptvFavoritesPlacement(rawSavedCatalogs, iptvFavoritesOnHome)
+                val gmcHomeCatalogs = applyIptvFavoritesPlacement(rawSavedCatalogs, iptvFavoritesOnHome)
                     .filterNot { it.id in gmcLibraryOnly }
+                // GMC: the user's Simkl lists show as collection tiles in one rail, at the first
+                // list's place. A tile without art yet waits briefly for one of its titles.
+                if (com.arflix.tv.data.repository.GmcListCollections.needsCover(context, gmcHomeCatalogs)) {
+                    val pickedInTime = withTimeoutOrNull(GMC_LIST_COVER_WAIT_MS) { refreshGmcListCovers(gmcHomeCatalogs); true }
+                    // Too slow this time (first launch): Home shows the tile now and again once it has its art.
+                    if (pickedInTime == null) viewModelScope.launch(networkDispatcher) {
+                        if (refreshGmcListCovers(gmcHomeCatalogs)) withContext(Dispatchers.Main) { loadHomeData() }
+                    }
+                } else {
+                    viewModelScope.launch(networkDispatcher) { refreshGmcListCovers(gmcHomeCatalogs) }
+                }
+                val savedCatalogs = com.arflix.tv.data.repository.GmcListCollections.forHome(context, gmcHomeCatalogs)
                 currentSavedCatalogs = savedCatalogs
                 savedCatalogById.clear()
                 savedCatalogs.forEach { savedCatalogById[it.id] = it }
