@@ -26,7 +26,7 @@ const HOST = process.env.HOST || "0.0.0.0";
 const DEFAULT_PUBLIC = [
   "config", "auth-login", "auth-refresh",
   "account-sync-push", "account-sync-pull", "account-sync-delta", "account-sync-cursor", "account-sync-progress",
-  "account-delete-start", "account-delete-status",
+  // No account-delete-start/-status: accounts are deleted from /admin only.
   "tv-auth-start", "tv-auth-poll", "tv-auth-status", "tv-auth-approve", "tv-auth-complete", "tv-auth-web",
   "entitlement-status", "stream-ticket", "stream-ticket-key",
   "tmdb-proxy", "trakt-proxy", "simkl-proxy", "sports-metadata",
@@ -332,6 +332,8 @@ const ADMIN_OPS = {
   list: async (_body, admin) => ({ accounts: await accountsApi().list(), admin }),
   create: async (b) => ({ message: await accountsApi().create(b.email, b.password) }),
   passwd: async (b) => ({ message: await accountsApi().passwd(b.email, b.password) }),
+  "change-email": async (b, admin) => ({ message: await accountsApi().changeEmail(b.email, b.newEmail, admin) }),
+  "delete-account": async (b, admin) => ({ message: await accountsApi().deleteAccount(b.email, admin) }),
   "import-arvio": async (b) => ({ message: await accountsApi().importArvio(b.email, b.arvioEmail, b.arvioPassword) }),
   "copy-account": async (b) => ({ message: await accountsApi().copyAccount(b.from, b.email) }),
   touch: async (b) => ({ message: await accountsApi().touch(b.email) }),

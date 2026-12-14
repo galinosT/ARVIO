@@ -13,7 +13,7 @@ function deps() {
   if (cached) return cached;
   const backend = require(path.join(SITE, "netlify", "functions", "_backend.js"));
   const { getStore } = require(require.resolve("@netlify/blobs", { paths: [SITE] }));
-  cached = { backend, store: getStore("arvio-auth") };
+  cached = { backend, getStore, store: getStore("arvio-auth") };
   return cached;
 }
 
@@ -338,9 +338,85 @@ async function clearTrakt(email) {
     : `No Trakt, Simkl or MDBList sign-in was stored for ${normalize(email)}`;
 }
 
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function adminEmails() {
+  return (process.env.GMC_ADMIN_EMAILS || "").split(",").map((s) => normalize(s.trim())).filter(Boolean);
+}
+
+/**
+ * Gives an account a new e-mail. Its id stays the same, so its saved settings, profiles and history
+ * stay with it; only the sign-in name changes. Its boxes are signed out (their sign-in carries the
+ * old e-mail) and sign in again with the new one. An administrator account is not renamed here:
+ * GMC_ADMIN_EMAILS would no longer list it and the admin page would lock its owner out.
+ */
+async function changeEmail(oldEmail, newEmail, admin) {
+  const from = normalize(oldEmail);
+  const to = normalize(newEmail);
+  if (!to || to.length > 254 || !EMAIL_RE.test(to)) throw new Error("Enter a valid e-mail address");
+  if (from === to) throw new Error("The new e-mail is the same as the old one");
+  if (from === normalize(admin) || adminEmails().includes(from)) {
+    throw new Error("An administrator account cannot be renamed here (change GMC_ADMIN_EMAILS first)");
+  }
+  const { backend, getStore, store } = deps();
+  const account = await loadAccount(from);
+  if (await store.get(accountKey(to), { type: "json" })) throw new Error(`There is already an account ${to}`);
+
+  // The sign-in record moves to the new e-mail's key, same id and password.
+  await store.setJSON(accountKey(to), { ...account, email: to, updatedAt: new Date().toISOString() });
+  await store.delete(accountKey(from));
+
+  // Saved settings live under the account id (unchanged) and a copy under the e-mail: move the copy.
+  const emailKey = (e) => `email/${backend.sha256(normalize(e))}.json`;
+  for (const name of ["account-sync", "legacy-supabase-sync"]) {
+    const s = getStore(name);
+    const copy = await s.get(emailKey(from), { type: "json" }).catch(() => null);
+    if (copy) {
+      await s.setJSON(emailKey(to), copy);
+      await s.delete(emailKey(from)).catch(() => {});
+    }
+  }
+  return `Renamed ${from} to ${to}. Its settings stay with it; its boxes are signed out — sign in again there with ${to}.`;
+}
+
+/**
+ * Deletes an account for good: its sign-in, saved settings, sync history and sessions (ARVIO's own
+ * deletion job, run here instead of from the account itself). Its boxes are signed out at their next
+ * request. The administrator's own account cannot be deleted from the page it is signed in to.
+ */
+async function deleteAccount(email, admin) {
+  const target = normalize(email);
+  if (target === normalize(admin)) throw new Error("You cannot delete the account you are signed in with");
+  if (adminEmails().includes(target)) throw new Error("An administrator account cannot be deleted here (change GMC_ADMIN_EMAILS first)");
+  const { backend, getStore } = deps();
+  const account = await loadAccount(target);
+  const random = () => crypto.randomBytes(32).toString("base64url");
+  const jobId = crypto.randomBytes(24).toString("base64url");
+  const workerToken = random();
+  const now = new Date();
+  const job = {
+    jobId,
+    status: "queued",
+    accountId: account.accountId,
+    accountHash: backend.sha256(String(account.accountId)),
+    email: target,
+    emailHash: backend.sha256(target),
+    receiptTokenHash: backend.sha256(random()),
+    workerTokenHash: backend.sha256(workerToken),
+    attempts: 0,
+    createdAt: now.toISOString(),
+    updatedAt: now.toISOString(),
+    expiresAt: new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000).toISOString()
+  };
+  await getStore("account-deletion-jobs").setJSON(`jobs/${jobId}.json`, job);
+  const done = await backend.runAccountDeletionJob(fakeEvent({}), jobId, workerToken);
+  if (done?.status !== "complete") throw new Error(`Deleting ${target} failed: ${done?.error || done?.status || "unknown error"}`);
+  return `Deleted ${target} and everything saved for it.`;
+}
+
 /** The signed-in user of a GMC access token, when it is an administrator (GMC_ADMIN_EMAILS). */
 async function adminFromToken(token) {
-  const admins = (process.env.GMC_ADMIN_EMAILS || "").split(",").map((s) => normalize(s.trim())).filter(Boolean);
+  const admins = adminEmails();
   if (!admins.length || !token) return null;
   const { backend } = deps();
   const event = fakeEvent({});
@@ -354,4 +430,4 @@ async function adminFromToken(token) {
   }
 }
 
-module.exports = { copyPayload, stampNow, stripTrackerSignIns, list, create, passwd, importArvio, copyAccount, inspect, touch, clearTrakt, adminFromToken, normalize };
+module.exports = { copyPayload, stampNow, stripTrackerSignIns, list, create, passwd, changeEmail, deleteAccount, importArvio, copyAccount, inspect, touch, clearTrakt, adminFromToken, normalize };

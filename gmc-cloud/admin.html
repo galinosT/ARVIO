@@ -24,6 +24,9 @@
   button { margin-top:14px; padding:10px 16px; border:0; border-radius:8px; background:var(--accent); color:#0E0F12; font:600 15px system-ui,sans-serif; cursor:pointer; }
   button.ghost { background:transparent; color:var(--ink); border:1px solid var(--line); margin-top:0; }
   button:disabled { opacity:.5; cursor:default; }
+  button.danger { background:var(--bad); color:#0E0F12; }
+  hr { border:0; border-top:1px solid var(--line); margin:20px 0 4px; }
+  h3 { font-size:14px; margin:14px 0 0; color:var(--quiet); font-weight:600; }
   table { width:100%; border-collapse:collapse; font-size:14px; }
   th, td { text-align:left; padding:8px 6px; border-bottom:1px solid var(--line); }
   th { color:var(--quiet); font-weight:500; }
@@ -75,15 +78,35 @@
     </section>
 
     <section>
-      <h2>Αλλαγή κωδικού</h2>
+      <h2>Επεξεργασία λογαριασμού</h2>
+      <label for="pe">Λογαριασμός</label><select id="pe" class="accountSelect" required></select>
+      <h3>Email</h3>
+      <p class="note" style="margin:4px 0 0">Οι ρυθμίσεις, τα προφίλ και το ιστορικό μένουν στον λογαριασμό. Τα κουτιά του αποσυνδέονται και συνδέονται ξανά με το νέο email.</p>
+      <form id="mailForm">
+        <label for="me">Νέο email</label><input id="me" type="email" required>
+        <button type="submit">Αλλαγή email</button>
+        <div class="msg" id="mailMsg"></div>
+      </form>
+      <hr>
+      <h3>Κωδικός</h3>
       <form id="passForm">
-        <label for="pe">Λογαριασμός</label><select id="pe" class="accountSelect" required></select>
         <div class="row">
           <div><label for="pp">Νέος κωδικός</label><input id="pp" type="password" autocomplete="new-password" minlength="6" required></div>
           <div><label for="pp2">Ξανά ο κωδικός</label><input id="pp2" type="password" autocomplete="new-password" minlength="6" required></div>
         </div>
-        <button type="submit">Αλλαγή</button>
+        <button type="submit">Αλλαγή κωδικού</button>
         <div class="msg" id="passMsg"></div>
+      </form>
+    </section>
+
+    <section>
+      <h2>Διαγραφή λογαριασμού</h2>
+      <p class="note">Σβήνει οριστικά τον λογαριασμό και ό,τι έχει αποθηκευμένο (προφίλ, ρυθμίσεις, ιστορικό συγχρονισμού). Δεν αναιρείται. Τα κουτιά του αποσυνδέονται.</p>
+      <form id="delForm">
+        <label for="de">Λογαριασμός</label><select id="de" class="accountSelect" required></select>
+        <label for="dc">Γράψε το email του λογαριασμού για επιβεβαίωση</label><input id="dc" type="email" autocomplete="off" required>
+        <button type="submit" class="danger">Διαγραφή για πάντα</button>
+        <div class="msg" id="delMsg"></div>
       </form>
     </section>
 
@@ -206,6 +229,24 @@
     ev.preventDefault(); if (!twice("pp", "pp2", "passMsg")) return;
     try { show($("passMsg"), (await api("passwd", { email: $("pe").value, password: $("pp").value })).message, true); $("pp").value = $("pp2").value = ""; }
     catch (e) { show($("passMsg"), e.message, false); }
+  };
+  $("mailForm").onsubmit = async (ev) => {
+    ev.preventDefault();
+    const from = $("pe").value, to = $("me").value.trim();
+    if (!confirm("Το " + from + " θα γίνει " + to + ". Τα κουτιά του θα χρειαστεί να συνδεθούν ξανά. Συνέχεια;")) return;
+    try { show($("mailMsg"), (await api("change-email", { email: from, newEmail: to })).message, true); $("me").value = ""; await load(); $("pe").value = to; }
+    catch (e) { show($("mailMsg"), e.message, false); }
+  };
+  $("delForm").onsubmit = async (ev) => {
+    ev.preventDefault();
+    const target = $("de").value;
+    if ($("dc").value.trim().toLowerCase() !== target.toLowerCase()) { show($("delMsg"), "Το email επιβεβαίωσης δεν ταιριάζει με τον λογαριασμό", false); return; }
+    if (!confirm("Οριστική διαγραφή του " + target + " και όλων των ρυθμίσεών του. Δεν αναιρείται. Συνέχεια;")) return;
+    const btn = ev.submitter; if (btn) btn.disabled = true;
+    show($("delMsg"), "Διαγραφή… (μερικά δευτερόλεπτα)", true);
+    try { show($("delMsg"), (await api("delete-account", { email: target })).message, true); $("dc").value = ""; await load(); }
+    catch (e) { show($("delMsg"), e.message, false); }
+    if (btn) btn.disabled = false;
   };
   $("importForm").onsubmit = async (ev) => {
     ev.preventDefault(); show($("importMsg"), "Μεταφορά…", true);
