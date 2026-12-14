@@ -25,7 +25,10 @@ data class TranslationResult(
     val errorMessage: String? = null,
     // Indices the model left out of an otherwise successful reply; those entries of [lines] still
     // hold the source text. Lets translateBatch ask for just those lines again.
-    val untranslated: Set<Int> = emptySet()
+    val untranslated: Set<Int> = emptySet(),
+    // How many elements the model's reply had (-1 when not known). GMC: a reply with a different
+    // count than the lines sent merged or split elements, and its numbering may have slid.
+    val elementCount: Int = -1
 )
 
 // Marker error for Gemini's non-configurable content-policy rejections (finishReason
@@ -116,6 +119,9 @@ internal fun repairTruncatedArray(text: String): JSONArray? {
     }
     return null
 }
+
+/** GMC: the reply's element count differed from the lines sent; the batch is split like a content block. */
+internal const val GMC_ERROR_COUNT_MISMATCH = "COUNT_MISMATCH"
 
 class SubtitleTranslationService(
     private val apiKeyProvider: () -> String,
@@ -315,8 +321,22 @@ class SubtitleTranslationService(
             }
         }
 
-    suspend fun translateBatch(lines: List<String>, targetLanguage: String): TranslationResult =
-        translateBatchInternal(lines, targetLanguage, depth = 0)
+    suspend fun translateBatch(lines: List<String>, targetLanguage: String): TranslationResult {
+        // GMC: credit lines ("Subtitles by …") are shown as they are and never sent.
+        val credits = lines.indices.filter { isSubtitleCredit(lines[it]) }.toSet()
+        if (credits.isEmpty()) return translateBatchInternal(lines, targetLanguage, depth = 0)
+        if (credits.size == lines.size) return TranslationResult(lines, true)
+        val rest = lines.indices.filter { it !in credits }
+        val result = translateBatchInternal(rest.map { lines[it] }, targetLanguage, depth = 0)
+        if (!result.success) return TranslationResult(lines, false, result.errorMessage)
+        val out = lines.toMutableList()
+        val untranslated = HashSet<Int>()
+        rest.forEachIndexed { j, i ->
+            out[i] = result.lines.getOrElse(j) { lines[i] }
+            if (j in result.untranslated) untranslated += i
+        }
+        return TranslationResult(out, true, untranslated = untranslated)
+    }
 
     /**
      * One follow-up request for the few lines of a successful batch that came back unusable: lines
@@ -334,7 +354,19 @@ class SubtitleTranslationService(
         targetLanguage: String
     ): TranslationResult {
         if (!first.success || first.lines.size != lines.size) return first
-        val expected = dominantScript(first.lines, lines)
+        val wanted = expectedScriptFor(targetLanguage)
+        val dominant = dominantScript(first.lines, lines)
+        if (wanted != null && dominant != null && dominant != wanted) {
+            // GMC: the whole batch came back in another language (seen: 40 lines of Russian for
+            // Greek). Send it once more; keep the new reply only if it is in the right script.
+            Log.w(TAG, "Batch of ${lines.size} came back in $dominant instead of $wanted — re-sending it")
+            val again = translateBatchInternal(lines, targetLanguage, depth = 0)
+            if (!again.success || again.lines.size != lines.size) return first
+            val againScript = dominantScript(again.lines, lines)
+            if (againScript != null && againScript != wanted) return first
+            return repairSuspectLines(lines, again, targetLanguage)
+        }
+        val expected = wanted ?: dominant
         val suspects = suspectLineIndices(lines, first.lines, first.untranslated, expected)
         // More than half the batch suspect means the batch or the script guess is off, not a few
         // stray lines; a retry would just double the request for no gain.
@@ -362,15 +394,18 @@ class SubtitleTranslationService(
             return TranslationResult(lines, false, "API key missing")
         }
 
+        // GMC: above the last split, a Claude reply with the wrong element count is split in two
+        // rather than trusted (its numbering may have slid by a line for the rest of the batch).
+        val strictCount = depth < 2 && lines.size >= 4
         val result = if (claudeKey.isNotBlank()) {
-            translateClaude(lines, targetLanguage, claudeKey)
+            translateClaude(lines, targetLanguage, claudeKey, strictCount = strictCount)
         } else if (custom != null) {
             translateCustom(custom, lines, targetLanguage)
         } else {
             when (modelProvider()) {
                 SubtitleAiModel.GROQ_LLAMA_70B -> translateGroq(lines, targetLanguage, apiKey)
                 SubtitleAiModel.GEMINI_FLASH_25 -> translateGemini(lines, targetLanguage, apiKey)
-                SubtitleAiModel.CLAUDE_HAIKU -> translateClaude(lines, targetLanguage, apiKey)
+                SubtitleAiModel.CLAUDE_HAIKU -> translateClaude(lines, targetLanguage, apiKey, strictCount = strictCount)
             }
         }
 
@@ -380,7 +415,8 @@ class SubtitleTranslationService(
         // calls bounded (window → halves → quarters). A Claude reply cut off at max_tokens is
         // bisected the same way: half the lines fit where the whole batch did not.
         if (!result.success &&
-            (result.errorMessage == TRANSLATION_ERROR_CONTENT_BLOCKED || result.errorMessage == CLAUDE_ERROR_MAX_TOKENS) &&
+            (result.errorMessage == TRANSLATION_ERROR_CONTENT_BLOCKED || result.errorMessage == CLAUDE_ERROR_MAX_TOKENS ||
+                result.errorMessage == GMC_ERROR_COUNT_MISMATCH) &&
             lines.size >= 2 && depth < 2
         ) {
             Log.w(TAG, "Content-blocked batch of ${lines.size} — bisecting (depth=$depth)")
@@ -549,7 +585,8 @@ class SubtitleTranslationService(
         lines: List<String>,
         targetLanguage: String,
         apiKey: String,
-        attempt: Int = 0
+        attempt: Int = 0,
+        strictCount: Boolean = false
     ): TranslationResult {
         val NL = "⏎"
         val userText = "Translate to $targetLanguage:\n${encodeIndexed(lines, NL)}"
@@ -563,7 +600,10 @@ class SubtitleTranslationService(
                 val parsed = parseTranslationResult(lines, targetLanguage, reply.text, NL)
                 if (!parsed.success && attempt == 0) {
                     Log.w(TAG, "Claude parse failed (${parsed.errorMessage}) — retrying batch once")
-                    translateClaude(lines, targetLanguage, apiKey, attempt = 1)
+                    translateClaude(lines, targetLanguage, apiKey, attempt = 1, strictCount = strictCount)
+                } else if (parsed.success && strictCount && parsed.elementCount >= 0 && parsed.elementCount != lines.size) {
+                    Log.w(TAG, "Claude sent ${parsed.elementCount} elements for ${lines.size} lines — splitting the batch")
+                    TranslationResult(lines, false, GMC_ERROR_COUNT_MISMATCH)
                 } else {
                     parsed
                 }
@@ -773,6 +813,6 @@ class SubtitleTranslationService(
         }
 
         val untranslated = lines.indices.filterNot { byIndex.containsKey(it) }.toSet()
-        return TranslationResult(translated, true, untranslated = untranslated)
+        return TranslationResult(translated, true, untranslated = untranslated, elementCount = resultArray.length())
     }
 }

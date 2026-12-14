@@ -157,7 +157,10 @@ data class CollectionDetailsUiState(
     val seriesGenreId: Int? = null,
     /** A streaming service shown as its own Home (ServiceHomeScreen) instead of the grid. */
     val serviceHome: Boolean = false,
-    val initialTab: CollectionTab? = null
+    val initialTab: CollectionTab? = null,
+    /** GMC: a personal list's quick-access letters ("#", "A".."Z"), and the one picked (null: all). */
+    val gmcLetters: List<String> = emptyList(),
+    val gmcLetter: String? = null
 ) {
     fun genreId(tab: CollectionTab): Int? = if (tab == CollectionTab.MOVIES) movieGenreId else seriesGenreId
     val hasMovies: Boolean get() = movieItems.isNotEmpty()
@@ -279,6 +282,7 @@ class CollectionDetailsViewModel @Inject constructor(
                 genreFilterable = genreFilterable,
                 initialTab = requestedTab
             )
+            if (com.arflix.tv.data.repository.GmcListCollections.isListCollection(catalog)) loadGmcLetters(catalog, generation)
 
             val primaryTab = requestedTab?.takeIf { supportsTab(catalog, it) } ?: when {
                 _uiState.value.supportsMovies -> CollectionTab.MOVIES
@@ -325,6 +329,41 @@ class CollectionDetailsViewModel @Inject constructor(
             }
         }
         loadJob = collectionScope.launch { loadTabs(catalog, tab, generation, loadSecondary = !otherLoaded) }
+    }
+
+    /** GMC: the letters a personal list has titles under, for its quick-access bar. */
+    private fun loadGmcLetters(catalog: CatalogConfig, generation: Long) {
+        val source = catalog.collectionSources.singleOrNull() ?: return
+        collectionScope.launch {
+            val letters = try {
+                mediaRepository.gmcPersonalListLetters(source)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                emptyList()
+            }
+            ensureCurrentLoad(generation)
+            _uiState.value = _uiState.value.copy(gmcLetters = letters)
+        }
+    }
+
+    /** GMC: show only a personal list's titles under [letter] (null: all of them), from the first page. */
+    fun selectGmcLetter(letter: String?) {
+        val state = _uiState.value
+        val catalog = state.catalog ?: return
+        if (state.gmcLetter == letter) return
+        val generation = restartCollectionScope()
+        _uiState.value = CollectionDetailsUiState(
+            catalog = catalog,
+            supportsMovies = state.supportsMovies,
+            supportsSeries = state.supportsSeries,
+            isLoadingMovies = true,
+            isLoadingSeries = true,
+            gmcLetters = state.gmcLetters,
+            gmcLetter = letter
+        )
+        val tab = if (state.supportsMovies) CollectionTab.MOVIES else CollectionTab.SERIES
+        loadJob = collectionScope.launch { loadTabs(catalog, tab, generation, loadSecondary = true) }
     }
 
     /** Cancels every in-flight page, logo and detail request of the previous load. */
@@ -733,7 +772,10 @@ class CollectionDetailsViewModel @Inject constructor(
         val filteredSources = catalog.collectionSources.filter { sourceMatchesTab(it, tab) }
         val genreId = _uiState.value.takeIf { it.genreFilterable }?.genreId(tab)
         val sources = ServiceGenreFilter.newestFirst(ServiceGenreFilter.apply(filteredSources, genreId))
-        return catalog.copy(collectionSources = sources)
+        val letter = _uiState.value.gmcLetter
+        return catalog.copy(collectionSources = if (letter == null) sources else sources.map {
+            if (it.kind == com.arflix.tv.data.model.CollectionSourceKind.GMC_PERSONAL_LIST) it.copy(listLetter = letter) else it
+        })
     }
 
     private fun supportsTab(catalog: CatalogConfig, tab: CollectionTab): Boolean {
@@ -912,7 +954,7 @@ fun CollectionDetailsScreen(
                     }
                     // Spotlight and tabs share the grid's only header item.
                     try {
-                        currentGridState.scrollToItem(savedIndex + if (gmcHideTabs) 0 else 1)
+                        currentGridState.scrollToItem(savedIndex + 1)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (_: Exception) {
@@ -995,6 +1037,16 @@ fun CollectionDetailsScreen(
             items = items,
             usePosterCards = usePosterCards,
             showTabs = !gmcHideTabs,
+            // GMC: a personal list's header is its quick-access letter bar.
+            showLetterBar = gmcHideTabs,
+            gmcLetters = uiState.gmcLetters,
+            gmcLetter = uiState.gmcLetter,
+            onGmcLetter = { letter ->
+                lastFocusedMovieIndex = -1
+                lastFocusedSeriesIndex = -1
+                coroutineScope.launch { runCatching { gridState.scrollToItem(0) } }
+                viewModel.selectGmcLetter(letter)
+            },
             gridState = gridState,
             pendingFocusIndex = pendingFocusIndex,
             onClearPendingFocus = { pendingFocusIndex = -1 },
@@ -1130,6 +1182,44 @@ private fun CollectionTabBar(
     }
 }
 
+/**
+ * GMC: quick access for a personal list ("Movies Collection"): All, then one compact glass chip per
+ * letter the list has titles under ("#" for numbers and the rest). Picking one shows only those titles.
+ */
+@Composable
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+private fun GmcLetterBar(
+    letters: List<String>,
+    selected: String?,
+    onSelect: (String?) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (letters.size < 2) {
+        // Nothing to pick yet (or one letter only): keep the row's height so the grid does not jump.
+        Box(modifier.fillMaxWidth().height(34.dp))
+        return
+    }
+    val chips = listOf<String?>(null) + letters
+    FlowRow(
+        modifier = modifier
+            .fillMaxWidth()
+            .arvioDpadFocusGroup(enableFocusRestorer = false),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        chips.forEach { letter ->
+            CollectionTabChip(
+                label = letter ?: stringResource(R.string.gmc_letters_all),
+                isSelected = selected == letter,
+                compact = true,
+                // The bar can wrap to a second line: Up must reach the first one.
+                blockUp = false,
+                onClick = { onSelect(letter) }
+            )
+        }
+    }
+}
+
 @Composable
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 private fun CollectionGenreRow(
@@ -1195,6 +1285,7 @@ private fun CollectionTabChip(
     downFocusRequester: FocusRequester? = null,
     // The tab row is the top of the page; the genre row below it lets Up return to the tabs.
     blockUp: Boolean = true,
+    compact: Boolean = false,
     onClick: () -> Unit
 ) {
     var isFocused by remember { mutableStateOf(false) }
@@ -1221,7 +1312,7 @@ private fun CollectionTabChip(
             }
             // No default focus highlight: unclipped, it drew a square behind the glass pill.
             .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null, onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 8.dp)
+            .padding(horizontal = if (compact) 9.dp else 20.dp, vertical = if (compact) 6.dp else 8.dp)
     ) {
         androidx.tv.material3.Text(
             text = label,
@@ -1264,6 +1355,10 @@ internal fun CollectionItemsGrid(
     onPreviewItemChanged: (MediaItem) -> Unit = {},
     providerLogos: Map<String, String?> = emptyMap(),
     showTabs: Boolean = true,
+    showLetterBar: Boolean = false,
+    gmcLetters: List<String> = emptyList(),
+    gmcLetter: String? = null,
+    onGmcLetter: (String?) -> Unit = {},
     previewItemOverride: MediaItem? = null,
     onVisiblePositionChanged: (Int, Int) -> Unit = { _, _ -> },
     genreIds: List<Int> = emptyList(),
@@ -1276,7 +1371,7 @@ internal fun CollectionItemsGrid(
     val gridColumns = layout.columns
     val cardWidth = layout.cardWidthDp.dp
     val compact = LocalConfiguration.current.screenHeightDp < 480
-    val headerItems = (if (showTabs) 1 else 0) + (if (isMobile) 1 else 0)
+    val headerItems = (if (showTabs || showLetterBar) 1 else 0) + (if (isMobile) 1 else 0)
     val itemKeys = remember(catalog?.id, items) { stableHomeRowItemKeys(catalog?.id.orEmpty(), items) }
     var focusedKey by rememberSaveable(catalog?.id, selectedTab) { mutableStateOf<String?>(null) }
     var previewKey by remember(catalog?.id, selectedTab) { mutableStateOf<String?>(null) }
@@ -1388,6 +1483,23 @@ internal fun CollectionItemsGrid(
                 providerLogoUrl = providerLogos["${previewItem?.mediaType}_${previewItem?.id}"] ?: previewItem?.primaryNetworkLogo,
                 clearLogoUrl = cardLogoUrls["${previewItem?.mediaType}_${previewItem?.id}"],
                 showBackButton = false, horizontalInset = 0.dp)
+        }
+        if (showLetterBar) item(
+            span = { GridItemSpan(maxLineSpan) },
+            contentType = "header"
+        ) {
+            GmcLetterBar(
+                letters = gmcLetters,
+                selected = gmcLetter,
+                onSelect = onGmcLetter,
+                modifier = Modifier.onFocusChanged { state ->
+                    if (!isMobile && state.hasFocus) {
+                        focusedRow = -1
+                        revealJob?.cancel()
+                        revealJob = scrollScope.launch { gridState.animateScrollToItem(0) }
+                    }
+                }
+            )
         }
         if (showTabs) item(
             span = { GridItemSpan(maxLineSpan) },

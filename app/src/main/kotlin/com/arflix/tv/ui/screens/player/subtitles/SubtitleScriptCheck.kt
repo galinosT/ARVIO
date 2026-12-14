@@ -163,6 +163,36 @@ internal fun suspectLineIndices(
 }
 
 /**
+ * GMC: the script a translation into [language] must be written in, when the language name says so
+ * unambiguously ("Greek" → Greek letters). Null when it does not (Serbian, or an unknown name):
+ * the checks then fall back to the batch's own majority script.
+ */
+internal fun expectedScriptFor(language: String): ScriptFamily? {
+    val name = language.trim().lowercase()
+    return when {
+        name.startsWith("greek") || name.startsWith("ελλην") || name == "el" -> ScriptFamily.GREEK
+        name.startsWith("russian") || name.startsWith("ukrainian") || name.startsWith("bulgarian") ||
+            name.startsWith("belarusian") || name.startsWith("macedonian") -> ScriptFamily.CYRILLIC
+        name.startsWith("hebrew") -> ScriptFamily.HEBREW
+        name.startsWith("arabic") || name.startsWith("persian") || name.startsWith("farsi") -> ScriptFamily.ARABIC
+        name.startsWith("georgian") -> ScriptFamily.GEORGIAN
+        name.startsWith("armenian") -> ScriptFamily.ARMENIAN
+        else -> null
+    }
+}
+
+/**
+ * GMC: subtitle credit lines ("Subtitles by …", "Synced and corrected by …", a site address). They
+ * are not dialogue: they are shown as they are, never sent for translation. Only a line that starts
+ * with the credit, or names a subtitle site or web address, counts — "it'd be corrected by now" does not.
+ */
+private val SUBTITLE_CREDIT = Regex(
+    """(?i)^\W*(subtitles?|subs|captions?|captioning|sync(ed|hroni[sz]ed)?|resync(ed)?|corrected|ripped|encoded|translated|transcript)\b[^\n]{0,40}?\bby\b|opensubtitles|addic7ed|podnapisi|subscene|www\.|https?://"""
+)
+
+internal fun isSubtitleCredit(line: String): Boolean = SUBTITLE_CREDIT.containsMatchIn(line)
+
+/**
  * Folds the second attempt into the first. A retried line replaces the original only when it is
  * an improvement: it was actually translated this time and is free of script corruption. Otherwise
  * the first attempt stands, so a retry can never make a batch worse.
