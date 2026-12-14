@@ -408,9 +408,14 @@ class SubtitleTranslationManager(
         val config = GmcSubtitleMemory.config(context) ?: return
         val lang = memoryScope() ?: return
         val model = service.modelLabel()
+        // A line in the wrong script (a whole batch in Russian, "φιltρ") is shown this once but
+        // never shared: every box would get it from the memory from then on.
+        val expected = expectedScriptFor(targetLanguage) ?: dominantScript(result.lines, texts)
         val items = texts.mapIndexedNotNull { i, text ->
             if (i in result.untranslated) return@mapIndexedNotNull null
-            result.lines.getOrNull(i)?.takeIf { it.isNotBlank() && it != text }?.let { text to it }
+            result.lines.getOrNull(i)?.takeIf { it.isNotBlank() && it != text }
+                ?.takeIf { expected == null || !hasScriptCorruption(it, text, expected) }
+                ?.let { text to it }
         }
         if (items.isEmpty()) return
         scope.launch {

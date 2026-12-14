@@ -289,6 +289,8 @@ class MediaRepository @Inject constructor(
                 append(':')
                 append(source.addonGenre.orEmpty())
                 append(':')
+                append(source.listLetter.orEmpty())
+                append(':')
                 append(source.tmdbGenreId ?: -1)
                 append(':')
                 append(source.tmdbPersonId ?: -1)
@@ -3898,9 +3900,22 @@ class MediaRepository @Inject constructor(
     // sorting needs no TMDB request: the grid then loads cards a screen at a time. Kept for a
     // few minutes, so scrolling and coming back cost nothing.
     private val gmcPersonalListMutex = Mutex()
-    private val gmcPersonalListCache = HashMap<String, Pair<Long, List<Pair<MediaType, Int>>>>()
+    private val gmcPersonalListCache = HashMap<String, Pair<Long, List<Pair<String, Pair<MediaType, Int>>>>>()
 
+    /** A personal list's titles A to Z, narrowed to [CollectionSourceConfig.listLetter] when one is picked. */
     private suspend fun gmcPersonalListRefs(source: CollectionSourceConfig): List<Pair<MediaType, Int>> {
+        val letter = source.listLetter
+        return gmcPersonalListTitled(source)
+            .filter { letter == null || GmcListCollections.letterOf(it.first) == letter }
+            .map { it.second }
+    }
+
+    /** GMC: the quick-access letters a personal list has titles under, "#" first. */
+    suspend fun gmcPersonalListLetters(source: CollectionSourceConfig): List<String> =
+        gmcPersonalListTitled(source).map { GmcListCollections.letterOf(it.first) }.distinct()
+            .sortedWith(compareBy<String>({ it != "#" }, { it }))
+
+    private suspend fun gmcPersonalListTitled(source: CollectionSourceConfig): List<Pair<String, Pair<MediaType, Int>>> {
         val list = GmcListCollections.listCatalog(source) ?: return emptyList()
         val kind = when (source.mediaType?.trim()?.lowercase()) {
             "series", "tv" -> MediaType.TV
@@ -3910,9 +3925,10 @@ class MediaRepository @Inject constructor(
         return gmcPersonalListMutex.withLock {
             val now = System.currentTimeMillis()
             gmcPersonalListCache[list.id]?.takeIf { now - it.first < GMC_PERSONAL_LIST_TTL_MS }?.second?.let { return@withLock it }
-            val refs = GmcListCollections.alphabetical(loadSimklTitledRefs(list, GMC_PERSONAL_LIST_MAX))
-                .filter { kind == null || it.first == kind }
-                .distinct()
+            val titled = loadSimklTitledRefs(list, GMC_PERSONAL_LIST_MAX)
+            val refs = GmcListCollections.alphabetical(titled.map { it.first to it })
+                .filter { kind == null || it.second.first == kind }
+                .distinctBy { it.second }
             if (refs.isNotEmpty()) gmcPersonalListCache[list.id] = now to refs
             refs
         }

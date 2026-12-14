@@ -169,6 +169,14 @@ internal object GmcListCollections {
         strength = java.text.Collator.PRIMARY
     }
 
+    /** The quick-access letter a title files under: "A".."Z", or "#" for digits and anything else. */
+    fun letterOf(title: String): String {
+        val plain = java.text.Normalizer.normalize(sortTitle(title), java.text.Normalizer.Form.NFD)
+            .replace(Regex("\\p{M}+"), "")
+        val c = plain.firstOrNull { it.isLetterOrDigit() }?.uppercaseChar() ?: return "#"
+        return if (c in 'A'..'Z') c.toString() else "#"
+    }
+
     /** "The Wire" files under W, as libraries do. */
     fun sortTitle(title: String): String = title.trim().replace(ARTICLE, "")
 

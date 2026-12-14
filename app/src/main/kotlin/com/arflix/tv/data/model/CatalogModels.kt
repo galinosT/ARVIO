@@ -109,7 +109,9 @@ data class CollectionSourceConfig(
     val listCatalogId: String? = null,
     val listSourceRef: String? = null,
     val listSourceUrl: String? = null,
-    val listGenreIds: List<Int>? = null
+    val listGenreIds: List<Int>? = null,
+    // GMC_PERSONAL_LIST: only the titles filed under this letter ("A".."Z", "#" for the rest).
+    val listLetter: String? = null
 ) : Serializable
 
 data class CatalogConfig(

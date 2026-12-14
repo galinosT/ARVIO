@@ -14,6 +14,23 @@ import android.util.Log
  * new names: one more small Claude request per episode (about $0.001), names already decided stay.
  */
 object GmcGlossary {
+    private val CYRILLIC = Regex("[\\u0400-\\u04FF]")
+
+    /**
+     * Drops what a glossary must not carry into every batch: heading lines ("Characters:"), lines
+     * with Cyrillic letters (seen: «κρεμ μπрюλέ»), entries broken across two arrows, and repeats.
+     */
+    internal fun clean(reply: String): String {
+        val seen = HashSet<String>()
+        return reply.lines().asSequence()
+            .map { it.trim().trimStart('-', '*', '•', ' ').trim() }
+            .filter { it.isNotEmpty() && !it.endsWith(":") }
+            .filter { !CYRILLIC.containsMatchIn(it) }
+            .filter { it.count { c -> c == '→' } <= 1 }
+            .filter { seen.add(it.lowercase()) }
+            .joinToString("\n")
+    }
+
     private const val TAG = "GmcGlossary"
     private const val FILE = "gmc_glossaries"
 
@@ -74,11 +91,16 @@ object GmcGlossary {
             }
         }
         if (source.isBlank()) return null
+        // Tested on two episodes (Dec 2026): without "in $lang letters" names stayed in Latin letters, and
+        // example names in the rules leaked into other series' glossaries — so the format, not examples.
         val rules = "List the recurring character names, nicknames, places, organisations and invented " +
-            "terms, each with how $lang subtitles should write it (names are transliterated the way $lang " +
-            "subtitles normally do). For the main characters, say who addresses whom formally or informally " +
-            "in $lang. Only include what appears in the lines. Plain text, one entry per line, at most " +
-            "$MAX_ENTRIES lines, no commentary."
+            "terms. Write each entry on its own line as: <English> → <$lang form>, the $lang form in $lang " +
+            "letters only. Names are transliterated the way $lang subtitles normally do; generic or invented " +
+            "terms are translated; acronyms stay exactly as in the English (never invent a $lang acronym). " +
+            "One entry per name, no repeats. Then, for pairs of main characters who talk to each other in " +
+            "these lines, one line each as: <speaker> → <listener>: informal  or  <speaker> → <listener>: formal. " +
+            "Only include what appears in the lines. Plain text, at most $MAX_ENTRIES lines, no headings, " +
+            "no commentary."
         val system: String
         val user: String
         if (existing.isBlank()) {
@@ -93,7 +115,7 @@ object GmcGlossary {
             user = "Title: ${title.name}\n\nCurrent glossary:\n$existing\n\nNew English lines:\n$source"
         }
         var glossary = service.claudeComplete(system, user)
-            ?.trim()?.take(MAX_GLOSSARY_CHARS)?.takeIf { it.isNotBlank() }
+            ?.let(::clean)?.take(MAX_GLOSSARY_CHARS)?.takeIf { it.isNotBlank() }
             ?: return null
         // An update must not lose what was decided: if the reply dropped existing entries (it sent
         // only the new ones, or rewrote the list), keep the old list and add whatever is new.
