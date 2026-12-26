@@ -8550,7 +8550,7 @@ class PlayerViewModel @Inject constructor(
         val episode = currentEpisode
         val target = targetSubtitleLangCode
         val isUsable = { sub: Subtitle ->
-            !sub.isBitmap && sub.url.isNotBlank() && subtitleLanguageServes(normalizeLanguage(sub.lang), target)
+            !sub.isBitmap && sub.url.isNotBlank() && normalizeLanguage(sub.lang) == target
         }
 
         suspend fun fetch(hinted: StreamSource?, waitForAll: Boolean): List<Subtitle> = try {
