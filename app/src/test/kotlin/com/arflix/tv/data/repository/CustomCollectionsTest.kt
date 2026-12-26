@@ -115,7 +115,7 @@ class CustomCollectionsTest {
 
     @Test
     fun `a folder added to the pack later is placed in the pack order`() {
-        val all = CustomCollections.catalogs(CustomCollections.parse(nuvioExport, "https://x/p.json").getOrThrow())
+        val all = CustomCollections.catalogs(CustomCollections.parse(collectionsExport, "https://x/p.json").getOrThrow())
         val newcomer = all.first { it.kind == CatalogKind.COLLECTION }
         val current = all.filterNot { it.id == newcomer.id }
         val merged = CustomCollections.merge(current, all)
