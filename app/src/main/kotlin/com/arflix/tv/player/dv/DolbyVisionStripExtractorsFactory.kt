@@ -5,6 +5,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.extractor.Extractor
 import androidx.media3.extractor.ExtractorsFactory
 import androidx.media3.extractor.text.DefaultSubtitleParserFactory
+import androidx.media3.extractor.text.SubtitleParser
 import com.arflix.tv.player.dvmkv.DolbyVisionCompatibility
 import com.arflix.tv.player.dvmkv.MatroskaExtractor as DvMatroskaExtractor
 
@@ -26,6 +27,7 @@ import com.arflix.tv.player.dvmkv.MatroskaExtractor as DvMatroskaExtractor
 class DolbyVisionStripExtractorsFactory(
     private val delegate: ExtractorsFactory,
     private val stripHdr10PlusSei: Boolean = false,
+    private val subtitleParserFactory: SubtitleParser.Factory = DefaultSubtitleParserFactory(),
     /**
      * Consulted at extractor-creation time (i.e. per prepare), so the user toggle and per-URL
      * forcing take effect without rebuilding the media source factories that hold this wrapper.
@@ -54,7 +56,7 @@ class DolbyVisionStripExtractorsFactory(
         // discards before any TrackOutput — swapping the extractor is the only seam.
         if (extractor.javaClass.name == STOCK_MATROSKA_EXTRACTOR) {
             return DvMatroskaExtractor(
-                DefaultSubtitleParserFactory(),
+                subtitleParserFactory,
                 /* flags= */ 0,
                 DolbyVisionStripTransformer(stripHdr10PlusSei)
             )
