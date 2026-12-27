@@ -1246,6 +1246,10 @@ private fun PlayerScreenContent(args: PlayerScreenArgs, viewModel: PlayerViewMod
             autoFailovers = autoAdvanceAttempts,
             networkTiming = startupTrace.finish().summary()
         )
+        viewModel.gmcFinishStart(
+            "started-$reason",
+            "retries=$startupSameSourceRetryCount failovers=$autoAdvanceAttempts net[${startupTrace.finish().summary()}]"
+        )?.let { android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_LONG).show() }
     }
 
     val baseRequestHeaders = remember {
@@ -1627,6 +1631,7 @@ private fun PlayerScreenContent(args: PlayerScreenArgs, viewModel: PlayerViewMod
 
                     override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
                         if (playerReleasedAtomic.get()) return
+                        GmcStart.mark("error:${error.errorCodeName}")
                         restartingStreamForBilingual = false
                         // This device closed that session on purpose, so it says nothing about the source.
                         if (com.arflix.tv.network.isIptvStreamSessionClosed(error)) return
@@ -1950,6 +1955,7 @@ private fun PlayerScreenContent(args: PlayerScreenArgs, viewModel: PlayerViewMod
                     }
 
                     override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
+                        if (!tracks.isEmpty) GmcStart.mark("tracks")
                         // Extract audio tracks from ExoPlayer
                         val extractedAudioTracks = mutableListOf<AudioTrackInfo>()
                         var trackIndex = 0
@@ -2973,6 +2979,7 @@ private fun PlayerScreenContent(args: PlayerScreenArgs, viewModel: PlayerViewMod
         }
         if (url != null) {
             startupTrace.begin()
+            GmcStart.mark("url")
             // Track when stream was selected (before any blocking probes)
             streamSelectedTime = System.currentTimeMillis()
             val prepareStartMs = streamSelectedTime ?: System.currentTimeMillis()
@@ -3034,7 +3041,7 @@ private fun PlayerScreenContent(args: PlayerScreenArgs, viewModel: PlayerViewMod
             }
             httpDataSourceFactory.setDefaultRequestProperties(baseRequestHeaders + streamHeaders)
             // Credentials for the add-on's host may not follow a redirect to another one.
-            redirectPins.startPlayback(enabled = streamHeaders.keys.none { it.equals("Authorization", ignoreCase = true) })
+            redirectPins.startPlayback(enabled = GmcStart.mode.pins && streamHeaders.keys.none { it.equals("Authorization", ignoreCase = true) })
 
             // Track when stream was selected
             // (Moved up before frame rate probe)
@@ -3051,7 +3058,7 @@ private fun PlayerScreenContent(args: PlayerScreenArgs, viewModel: PlayerViewMod
             val isHlsStream = isLikelyHlsPlaybackUrl(url, latestUiState.selectedStream)
             val urlLower = url.lowercase()
             val isDashStream = isDashPlaybackUrl(urlLower)
-            val useSubtitleSlots = !args.isLiveStream && (isHlsStream || !isDashStream)
+            val useSubtitleSlots = GmcStart.mode.slots && !args.isLiveStream && (isHlsStream || !isDashStream)
             subtitleSlots.clear()
             subtitleSlotsAttached = useSubtitleSlots
             var sidecarSubtitles = if (useSubtitleSlots) subtitleSlots.configurations() else emptyList()
@@ -3060,7 +3067,8 @@ private fun PlayerScreenContent(args: PlayerScreenArgs, viewModel: PlayerViewMod
                     startupPhase = R.string.player_phase_loading_subtitles
                 }
                 val gateStartMs = System.currentTimeMillis()
-                val gateReady = withTimeoutOrNull(SUBTITLE_PRELOAD_GATE_TIMEOUT_MS) {
+                // GMC Test: without slots the wait is the old one (14 s), for a fair comparison.
+                val gateReady = withTimeoutOrNull(if (GmcStart.mode.slots) SUBTITLE_PRELOAD_GATE_TIMEOUT_MS else 14_000L) {
                     snapshotFlow { latestUiState.subtitlePreloadComplete }.first { it }
                 } != null
                 sidecarSubtitles = buildExternalSubtitleConfigurations(
@@ -3172,6 +3180,7 @@ private fun PlayerScreenContent(args: PlayerScreenArgs, viewModel: PlayerViewMod
                 }
             }
             startupTrace.preparing()
+            GmcStart.mark("prepare")
             exoPlayer.prepare()
             iptvVodGate.afterPrepare()
             if (iptvVodReopening && hasPlaybackStarted) iptvVodGate.reattachSubtitleWhenReady()

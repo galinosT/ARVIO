@@ -2793,7 +2793,7 @@ class StreamRepository @Inject constructor(
     ): Flow<ProgressiveStreamResult> = flow {
         val telegram = telegramSourceResolver.isEnabled() &&
             streamIntegrationRepository.isIntegrationEnabled(StreamIntegrationType.TELEGRAM)
-        if (!shareable || telegram) {
+        if (!shareable || telegram || !com.arflix.tv.ui.screens.player.GmcStart.mode.share) {
             emitAll(search())
         } else {
             emitAll(sourceSearches.join(key + profileManager.getProfileIdSync(), search))
@@ -4170,6 +4170,7 @@ class StreamRepository @Inject constructor(
      */
     fun warmSubtitles(mediaType: MediaType, imdbId: String?, season: Int?, episode: Int?, stream: StreamSource? = null) {
         if (imdbId.isNullOrBlank() || YouTubeCollection.videoIdFromMetaId(imdbId) != null) return
+        if (!com.arflix.tv.ui.screens.player.GmcStart.mode.share) return
         repositoryScope.launch {
             runCatching { fetchSubtitlesForSelectedStream(mediaType, imdbId, season, episode, stream) }
         }

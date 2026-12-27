@@ -1027,6 +1027,7 @@ class PlayerViewModel @Inject constructor(
     private var holdsTelegramQuiet = false
 
     override fun onCleared() {
+        gmcFinishStart("left-before-picture", "error=${_uiState.value.error}")
         if (holdsTelegramQuiet) {
             holdsTelegramQuiet = false
             streamRepository.onPlaybackEnded()
@@ -1060,6 +1061,9 @@ class PlayerViewModel @Inject constructor(
         providedIptvSourceId: String? = null
     ) {
         currentAirDate = airDate
+        if (gmcStartToken != 0L) gmcFinishStart("loaded-again")
+        gmcStartToken = GmcStart.begin(context)
+        GmcStart.mark(if (providedStreamUrl.isNullOrBlank()) "auto" else "picked")
         currentProvidedStreamUrl = providedStreamUrl
         currentProvidedIptvSourceId = providedIptvSourceId
         iptvBusyOnProvidedPath = false
@@ -1601,7 +1605,7 @@ class PlayerViewModel @Inject constructor(
                 currentImdbId = imdbId
                 // Download the subtitles while the sources are searched: by the time one is picked
                 // the player no longer has to wait for them.
-                if (subtitlePreloadEnabled && !isYouTubeVideo() && !currentIsLiveStreamPlayback) {
+                if (subtitlePreloadEnabled && GmcStart.mode.share && !isYouTubeVideo() && !currentIsLiveStreamPlayback) {
                     subtitleRefreshJob?.cancel()
                     subtitleRefreshJob = viewModelScope.launch {
                         loadAddonSubtitles(effectiveStreamId, select = false)
@@ -3513,6 +3517,20 @@ class PlayerViewModel @Inject constructor(
     /** GMC: the embedded-subtitle check before an autoplay start (see GmcEmbeddedSubtitlePick). */
     private var gmcSubtitlePickJob: Job? = null
 
+    /** GMC Test: this playback's start measurement (GmcStart). */
+    private var gmcStartToken = 0L
+
+    /** GMC Test: ends the start measurement; the line to show on screen, if any. */
+    internal fun gmcFinishStart(result: String, detail: String = ""): String? {
+        val state = _uiState.value
+        val episode = currentEpisode?.takeIf { currentMediaType == MediaType.TV }
+            ?.let { " S%02dE%02d".format(java.util.Locale.US, currentSeason ?: 0, it) }.orEmpty()
+        return GmcStart.finish(
+            context, gmcStartToken, result, state.title + episode,
+            "src=${gmcSourceLabel(state.selectedStream, maxName = 80)} | resumeMs=${state.savedPosition} | $detail"
+        )
+    }
+
     private fun autoplaySelectBest(streams: List<StreamSource>, preferredLanguage: String) {
         if (gmcSubtitlePickJob?.isActive == true) return
         if (!canStartAutoplay()) return
@@ -3586,10 +3604,12 @@ class PlayerViewModel @Inject constructor(
         _uiState.value = _uiState.value.copy(
             streamLoadPhase = PlayerMessage.Raw("Έλεγχος για ενσωματωμένους υπότιτλους…")
         )
+        GmcStart.mark("greekCheck")
         gmcSubtitlePickJob = viewModelScope.launch {
             val picked = runCatching { GmcEmbeddedSubtitlePick.pick(context, pickCandidates, subtitleLang) }.getOrNull()
             playbackDiag("gmcEmbeddedSubtitlePick picked=${streamDiag(picked)}")
             gmcSubtitlePickJob = null
+            GmcStart.mark("greekCheckDone")
             gmcPendingSourceReason = if (picked != null && picked !== selected) {
                 "built-in Greek subtitle (#${pickCandidates.indexOf(picked) + 1} of ${pickCandidates.size} checked, same resolution and HDR)"
             } else {
@@ -3878,6 +3898,7 @@ class PlayerViewModel @Inject constructor(
     }
 
     fun selectStream(stream: StreamSource, resumePositionMs: Long? = null) {
+        GmcStart.mark("select")
         run {
             val pending = gmcPendingSourceReason
             gmcPendingSourceReason = null
