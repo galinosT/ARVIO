@@ -1309,6 +1309,8 @@ private fun PlayerScreenContent(args: PlayerScreenArgs, viewModel: PlayerViewMod
     }
     // Films, not HLS/DASH segments: a heavy one is fetched over several connections.
     val parallelDownload = remember { ParallelDownloadDataSource.Shared() }
+    // GMC Test: stalls and download speed, for the server's debug log.
+    val gmcStall = remember { GmcStall() }
     // HTTP/2 would put them all on a single connection again.
     val pieceDataSourceFactory = remember(playbackHttpClient) {
         OkHttpDataSource.Factory(playbackHttpClient.newBuilder().protocols(listOf(okhttp3.Protocol.HTTP_1_1)).build())
@@ -1316,7 +1318,9 @@ private fun PlayerScreenContent(args: PlayerScreenArgs, viewModel: PlayerViewMod
             .setDefaultRequestProperties(baseRequestHeaders)
     }
     val filmDataSourceFactory = remember(pinnedHttpDataSourceFactory, pieceDataSourceFactory) {
-        ParallelDownloadDataSource.Factory(pinnedHttpDataSourceFactory, parallelDownload, pieceDataSourceFactory)
+        ParallelDownloadDataSource.Factory(
+            gmcStall.counting(pinnedHttpDataSourceFactory), parallelDownload, gmcStall.counting(pieceDataSourceFactory)
+        )
     }
     // Wrap the OkHttp factory so file:// URIs also work — matched subtitles are served from a
     // local cache file (already downloaded by the scan) instead of re-fetching addon servers.
@@ -1589,8 +1593,28 @@ private fun PlayerScreenContent(args: PlayerScreenArgs, viewModel: PlayerViewMod
                 // Add error listener to try next stream on codec errors
                 addListener(com.arflix.tv.util.UsageAnalytics.playbackListener(live = false))
                 addListener(object : Player.Listener {
+                    override fun onPositionDiscontinuity(
+                        oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int
+                    ) {
+                        // GMC Test: loading after a seek or a reload is not a stall.
+                        gmcStall.moved()
+                    }
+
                     override fun onPlaybackStateChanged(playbackState: Int) {
                         currentPlaybackState = playbackState
+                        if (GmcStart.active) {
+                            gmcStall.state(
+                                playbackState, hasPlaybackStarted, this@apply.playWhenReady, this@apply.currentPosition
+                            )?.let { line ->
+                                val needed = GmcStall.neededMbps(parallelDownload.largeFileBytes, this@apply.duration)
+                                viewModel.gmcReportStall(
+                                    "$line needsMbps=%.0f parallel=${parallelDownload.isHeavy && parallelDownload.refusedHosts.isEmpty()} "
+                                        .format(java.util.Locale.US, needed) +
+                                        "refused=${parallelDownload.refusedHosts.size} mode=${GmcStart.mode.name} " +
+                                        GmcStall.formats(this@apply)
+                                )
+                            }
+                        }
                         if (playbackState == Player.STATE_READY) iptvVodGate.noteReady(System.currentTimeMillis())
                         if (restartingStreamForBilingual &&
                             (playbackState == Player.STATE_READY || playbackState == Player.STATE_ENDED)
@@ -3063,6 +3087,7 @@ private fun PlayerScreenContent(args: PlayerScreenArgs, viewModel: PlayerViewMod
             val redirectsAllowed = streamHeaders.keys.none { it.equals("Authorization", ignoreCase = true) }
             redirectPins.startPlayback(enabled = GmcStart.mode.pins && redirectsAllowed)
             parallelDownload.startPlayback(redirectsAllowed)
+            gmcStall.reset()
 
             // Track when stream was selected
             // (Moved up before frame rate probe)

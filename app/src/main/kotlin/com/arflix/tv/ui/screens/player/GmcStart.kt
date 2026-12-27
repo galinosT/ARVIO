@@ -85,7 +85,7 @@ internal object GmcStart {
         }
         val line = "%s · %.1f″".format(Locale.US, usedMode.label, total / 1000.0)
         send(
-            context.applicationContext, title,
+            context.applicationContext, title, "start",
             "mode=${usedMode.name} result=$result totalMs=$total | $steps | $detail"
         )
         return line
@@ -96,8 +96,10 @@ internal object GmcStart {
         OkHttpClient.Builder().connectTimeout(4, TimeUnit.SECONDS).readTimeout(8, TimeUnit.SECONDS).build()
     }
 
-    private fun send(context: Context, title: String, detail: String) {
-        Log.i(TAG, detail)
+    /** One event for the server's debug log; GMC Test only. */
+    fun send(context: Context, title: String, event: String, detail: String) {
+        if (!active) return
+        Log.i(TAG, "$event $detail")
         scope.launch {
             runCatching {
                 val config = GmcSubtitleMemory.config(context) ?: return@launch
@@ -105,7 +107,7 @@ internal object GmcStart {
                 val body = JSONObject()
                     .put("device", GmcPlayLog.deviceLabel(context))
                     .put("title", title.ifBlank { "?" })
-                    .put("event", "start")
+                    .put("event", event)
                     .put("detail", "GMC $version | $detail".take(2000))
                     .put("trace", "")
                 val request = Request.Builder()

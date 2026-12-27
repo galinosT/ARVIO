@@ -3520,6 +3520,15 @@ class PlayerViewModel @Inject constructor(
     /** GMC Test: this playback's start measurement (GmcStart). */
     private var gmcStartToken = 0L
 
+    /** GMC Test: one stall of the playing film (GmcStall). */
+    internal fun gmcReportStall(detail: String) {
+        val state = _uiState.value
+        GmcStart.send(
+            context.applicationContext, state.title, "stall",
+            "$detail | src=${gmcSourceLabel(state.selectedStream, maxName = 80)}"
+        )
+    }
+
     /** GMC Test: ends the start measurement; the line to show on screen, if any. */
     internal fun gmcFinishStart(result: String, detail: String = ""): String? {
         val state = _uiState.value
